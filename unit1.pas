@@ -6,15 +6,22 @@ interface
 
 uses
   Classes, SysUtils, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms, Controls,
-  Graphics, Dialogs, StdCtrls, ActnList, ExtCtrls, Windows;
+  Graphics, Dialogs, StdCtrls, ActnList, Windows, CommCtrl, LMessages;
 
 type
+  TStaffHintWindow = class(THintWindow)
+  protected
+    procedure WndProc(var Message: TLMessage); override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    procedure ShowText(const AText: string; const ScreenPoint: TPoint);
+    procedure HideText;
+  end;
 
   { TForm1 }
 
   TForm1 = class(TForm)
     actFillCbb: TAction;
-    ActCbbChange: TAction;
     alist: TActionList;
     cbb_ex: TComboBox;
     mds: TMemDataset;
@@ -22,21 +29,27 @@ type
     SqliteConn: TSQLite3Connection;
     qry: TSQLQuery;
     trans: TSQLTransaction;
-    procedure ActCbbChangeExecute(Sender: TObject);
     procedure actFillCbbExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
+    procedure ComboOpened(Sender: TObject);
+    procedure ComboClosed(Sender: TObject);
+    procedure ComboMouseMove(Sender: TObject; Shift: TShiftState;
+      X, Y: Integer);
+    procedure ComboMouseLeave(Sender: TObject);
   private
-    FComboHintTimer: TTimer;
-    FItemHint: THintWindow;
+    FListHandle: HWND;
+    FItemHint: TStaffHintWindow;
     FHintItemIndex: Integer;
-    procedure ComboDropDown(Sender: TObject);
-    procedure ComboCloseUp(Sender: TObject);
-    procedure ComboHintTimer(Sender: TObject);
-    procedure HideItemHint;
-
+    FHintForList: Boolean;
+    procedure AttachListWindow;
+    procedure DetachListWindow;
+    procedure HideStaffHint;
+    procedure ShowStaffHint(ItemIndex: Integer; AFromList: Boolean);
+    procedure HandleListMouseMove(ALParam: LPARAM);
+    procedure ListWindowDestroyed(AHandle: HWND);
   public
-
+    destructor Destroy; override;
   end;
 
 var
@@ -49,6 +62,7 @@ implementation
 const
   CB_GETCOMBOBOXINFO_MSG = $0164;
   LB_ITEMFROMPOINT_MSG = $01A9;
+  STAFF_COMBO_SUBCLASS_ID = 1;
 
 type
   TNativeComboBoxInfo = record
@@ -61,11 +75,59 @@ type
     hwndList: HWND;
   end;
 
+function ComboListSubclassProc(hWnd: HWND; uMsg: UINT; wParam: WPARAM;
+  lParam: LPARAM; uIdSubclass: UINT_PTR; dwRefData: DWORD_PTR): LRESULT;
+  stdcall; forward;
+
+function GetComboListSubclassProc: SUBCLASSPROC;
+begin
+  Result := @ComboListSubclassProc;
+end;
+
+{ TStaffHintWindow }
+
+constructor TStaffHintWindow.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  AutoHide := False;
+end;
+
+procedure TStaffHintWindow.ShowText(const AText: string;
+  const ScreenPoint: TPoint);
+var
+  HintBounds: TRect;
+begin
+  HintBounds := CalcHintRect(500, AText, nil);
+  Inc(HintBounds.Left, ScreenPoint.X + 16);
+  Inc(HintBounds.Right, ScreenPoint.X + 16);
+  Inc(HintBounds.Top, ScreenPoint.Y + 18);
+  Inc(HintBounds.Bottom, ScreenPoint.Y + 18);
+  ActivateHint(HintBounds, AText);
+end;
+
+procedure TStaffHintWindow.HideText;
+begin
+  if Visible then
+    Hide;
+end;
+
+procedure TStaffHintWindow.WndProc(var Message: TLMessage);
+begin
+  if Message.Msg = LM_NCHITTEST then
+    Message.Result := HTTRANSPARENT
+  else
+    inherited WndProc(Message);
+end;
+
 { TForm1 }
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin
-  Self.ShowHint := True;
+  FListHandle := 0;
+  FHintItemIndex := -1;
+  FHintForList := False;
+  FItemHint := TStaffHintWindow.Create(Self);
+
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
   with mds do
@@ -84,114 +146,206 @@ begin
   begin
     Items.Clear;
     Style := csDropDownList;
-    ShowHint := True;
-    OnChange := @ActCbbChangeExecute;
-    OnDropDown := @ComboDropDown;
-    OnCloseUp := @ComboCloseUp;
+    ShowHint := False;
+    OnDropDown := @ComboOpened;
+    OnCloseUp := @ComboClosed;
+    OnMouseMove := @ComboMouseMove;
+    OnMouseLeave := @ComboMouseLeave;
   end;
-
-  FHintItemIndex := -1;
-  FItemHint := THintWindow.Create(Self);
-  FItemHint.AutoHide := False;
-
-  FComboHintTimer := TTimer.Create(Self);
-  FComboHintTimer.Enabled := False;
-  FComboHintTimer.Interval := 60;
-  FComboHintTimer.OnTimer := @ComboHintTimer;
 end;
 
-procedure TForm1.ComboDropDown(Sender: TObject);
+destructor TForm1.Destroy;
 begin
-  HideItemHint;
-  FComboHintTimer.Enabled := True;
+  DetachListWindow;
+  inherited Destroy;
 end;
 
-procedure TForm1.ComboCloseUp(Sender: TObject);
+procedure TForm1.ComboOpened(Sender: TObject);
 begin
-  FComboHintTimer.Enabled := False;
-  HideItemHint;
+  HideStaffHint;
+  AttachListWindow;
 end;
 
-procedure TForm1.HideItemHint;
+procedure TForm1.ComboClosed(Sender: TObject);
 begin
-  if Assigned(FItemHint) and FItemHint.Visible then
-    FItemHint.Hide;
-  FHintItemIndex := -1;
+  DetachListWindow;
 end;
 
-procedure TForm1.ComboHintTimer(Sender: TObject);
+procedure TForm1.ComboMouseMove(Sender: TObject; Shift: TShiftState;
+  X, Y: Integer);
 var
   ComboInfo: TNativeComboBoxInfo;
-  ScreenPoint, ListPoint: TPoint;
-  PackedPoint: LPARAM;
-  HitResult: LRESULT;
-  ItemIndex: Integer;
-  StaffID: PtrInt;
-  StaffList: string;
-  HintRect: TRect;
+  ItemPoint: TPoint;
 begin
-  if not cbb_ex.DroppedDown then
+  if cbb_ex.DroppedDown or (cbb_ex.ItemIndex < 0) then
   begin
-    FComboHintTimer.Enabled := False;
-    HideItemHint;
+    HideStaffHint;
     Exit;
   end;
 
   FillChar(ComboInfo, SizeOf(ComboInfo), 0);
   ComboInfo.cbSize := SizeOf(ComboInfo);
+  if SendMessage(cbb_ex.Handle, CB_GETCOMBOBOXINFO_MSG, 0,
+      LPARAM(@ComboInfo)) = 0 then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  ItemPoint.X := X;
+  ItemPoint.Y := Y;
+  if not PtInRect(ComboInfo.rcItem, ItemPoint) then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  ShowStaffHint(cbb_ex.ItemIndex, False);
+end;
+
+procedure TForm1.ComboMouseLeave(Sender: TObject);
+begin
+  HideStaffHint;
+end;
+
+procedure TForm1.AttachListWindow;
+var
+  ComboInfo: TNativeComboBoxInfo;
+begin
+  DetachListWindow;
+  FillChar(ComboInfo, SizeOf(ComboInfo), 0);
+  ComboInfo.cbSize := SizeOf(ComboInfo);
   if (SendMessage(cbb_ex.Handle, CB_GETCOMBOBOXINFO_MSG, 0,
-      LPARAM(@ComboInfo)) = 0) or (ComboInfo.hwndList = 0) or
-     not GetCursorPos(ScreenPoint) then
-  begin
-    HideItemHint;
+      LPARAM(@ComboInfo)) = 0) or (ComboInfo.hwndList = 0) then
     Exit;
-  end;
 
-  ListPoint := ScreenPoint;
-  if not Windows.ScreenToClient(ComboInfo.hwndList, ListPoint) then
+  FListHandle := ComboInfo.hwndList;
+  if not SetWindowSubclass(FListHandle, GetComboListSubclassProc,
+      STAFF_COMBO_SUBCLASS_ID, DWORD_PTR(PtrUInt(Self))) then
+    FListHandle := 0;
+end;
+
+procedure TForm1.DetachListWindow;
+begin
+  HideStaffHint;
+  if FListHandle <> 0 then
   begin
-    HideItemHint;
-    Exit;
+    RemoveWindowSubclass(FListHandle, GetComboListSubclassProc,
+      STAFF_COMBO_SUBCLASS_ID);
+    FListHandle := 0;
   end;
+end;
 
-  PackedPoint := LPARAM(Cardinal(Word(ListPoint.X)) or
-    (Cardinal(Word(ListPoint.Y)) shl 16));
-  HitResult := SendMessage(ComboInfo.hwndList, LB_ITEMFROMPOINT_MSG, 0,
-    PackedPoint);
-  if ((HitResult shr 16) and $FFFF) <> 0 then
-  begin
-    HideItemHint;
-    Exit;
-  end;
+procedure TForm1.HideStaffHint;
+begin
+  FHintItemIndex := -1;
+  FHintForList := False;
+  if Assigned(FItemHint) then
+    FItemHint.HideText;
+end;
 
-  ItemIndex := HitResult and $FFFF;
+procedure TForm1.ShowStaffHint(ItemIndex: Integer; AFromList: Boolean);
+var
+  StaffID: PtrInt;
+  StaffList: string;
+  ScreenPoint: TPoint;
+begin
   if (ItemIndex < 0) or (ItemIndex >= cbb_ex.Items.Count) then
   begin
-    HideItemHint;
+    HideStaffHint;
     Exit;
   end;
 
-  if ItemIndex = FHintItemIndex then
+  if (ItemIndex = FHintItemIndex) and (AFromList = FHintForList) and
+     FItemHint.Visible then
     Exit;
-  FHintItemIndex := ItemIndex;
 
   StaffID := PtrInt(cbb_ex.Items.Objects[ItemIndex]);
   StaffList := '';
   if mds.Locate('ID', StaffID, []) then
     StaffList := mds.FieldByName('staff_list').AsString;
 
-  if StaffList = '' then
+  if (StaffList = '') or not GetCursorPos(ScreenPoint) then
   begin
-    HideItemHint;
+    HideStaffHint;
     Exit;
   end;
 
-  HintRect := FItemHint.CalcHintRect(500, StaffList, nil);
-  Inc(HintRect.Left, ScreenPoint.X + 16);
-  Inc(HintRect.Right, ScreenPoint.X + 16);
-  Inc(HintRect.Top, ScreenPoint.Y + 18);
-  Inc(HintRect.Bottom, ScreenPoint.Y + 18);
-  FItemHint.ActivateHint(HintRect, StaffList);
+  FHintItemIndex := ItemIndex;
+  FHintForList := AFromList;
+  FItemHint.ShowText(StaffList, ScreenPoint);
+end;
+
+procedure TForm1.HandleListMouseMove(ALParam: LPARAM);
+var
+  ListPoint: TPoint;
+  PackedPoint: LPARAM;
+  HitResult: LRESULT;
+  ItemIndex: Integer;
+begin
+  if FListHandle = 0 then
+    Exit;
+
+  ListPoint.X := SmallInt(Word(ALParam));
+  ListPoint.Y := SmallInt(Word(ALParam shr 16));
+  PackedPoint := LPARAM(Cardinal(Word(ListPoint.X)) or
+    (Cardinal(Word(ListPoint.Y)) shl 16));
+  HitResult := SendMessage(FListHandle, LB_ITEMFROMPOINT_MSG, 0, PackedPoint);
+
+  if ((HitResult shr 16) and $FFFF) <> 0 then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  ItemIndex := HitResult and $FFFF;
+  if (ItemIndex < 0) or (ItemIndex >= cbb_ex.Items.Count) then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  ShowStaffHint(ItemIndex, True);
+end;
+
+procedure TForm1.ListWindowDestroyed(AHandle: HWND);
+begin
+  if FListHandle = AHandle then
+    FListHandle := 0;
+  HideStaffHint;
+end;
+
+function ComboListSubclassProc(hWnd: HWND; uMsg: UINT; wParam: WPARAM;
+  lParam: LPARAM; uIdSubclass: UINT_PTR; dwRefData: DWORD_PTR): LRESULT;
+  stdcall;
+var
+  AForm: TForm1;
+  TrackInfo: TTrackMouseEvent;
+begin
+  AForm := TForm1(Pointer(PtrUInt(dwRefData)));
+  case uMsg of
+    WM_MOUSEMOVE:
+      if Assigned(AForm) then
+      begin
+        FillChar(TrackInfo, SizeOf(TrackInfo), 0);
+        TrackInfo.cbSize := SizeOf(TrackInfo);
+        TrackInfo.dwFlags := TME_LEAVE;
+        TrackInfo.hwndTrack := hWnd;
+        _TrackMouseEvent(@TrackInfo);
+        AForm.HandleListMouseMove(lParam);
+      end;
+    WM_MOUSELEAVE:
+      if Assigned(AForm) then
+        AForm.HideStaffHint;
+    WM_NCDESTROY:
+      if Assigned(AForm) then
+      begin
+        AForm.ListWindowDestroyed(hWnd);
+        RemoveWindowSubclass(hWnd, GetComboListSubclassProc,
+          STAFF_COMBO_SUBCLASS_ID);
+      end;
+  end;
+  Result := DefSubclassProc(hWnd, uMsg, wParam, lParam);
 end;
 
 procedure TForm1.actFillCbbExecute(Sender: TObject);
@@ -206,21 +360,6 @@ begin
     );
     mds.Next;
   end;
-end;
-
-procedure TForm1.ActCbbChangeExecute(Sender: TObject);
-var
-  StaffID: SizeInt = 0;
-begin
-  cbb_ex.Hint := '';
-
-    if cbb_ex.ItemIndex < 0 then
-      Exit;
-
-    StaffID := PtrInt(cbb_ex.Items.Objects[cbb_ex.ItemIndex]);
-
-    if mds.Locate('ID', StaffID, []) then
-      cbb_ex.Hint := mds.FieldByName('staff_list').AsString;
 end;
 
 procedure TForm1.FormShow(Sender: TObject);
@@ -244,8 +383,6 @@ begin
   end;
   actFillCbbExecute(Sender);
   cbb_ex.ItemIndex := 1;
-
 end;
 
 end.
-

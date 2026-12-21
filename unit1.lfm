@@ -72,9 +72,5 @@ object Form1: TForm1
       Caption = 'actFillCbb'
       OnExecute = actFillCbbExecute
     end
-    object ActCbbChange: TAction
-      Caption = 'ActCbbChange'
-      OnExecute = ActCbbChangeExecute
-    end
   end
 end
