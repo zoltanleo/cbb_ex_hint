@@ -1,0 +1,80 @@
+object Form1: TForm1
+  Left = 573
+  Height = 162
+  Top = 250
+  Width = 423
+  Caption = 'Form1'
+  ClientHeight = 162
+  ClientWidth = 423
+  DesignTimePPI = 120
+  LCLVersion = '5.99.0.0'
+  OnCreate = FormCreate
+  OnShow = FormShow
+  object cbb_ex: TComboBox
+    AnchorSideLeft.Control = Owner
+    AnchorSideTop.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Left = 10
+    Height = 28
+    Top = 10
+    Width = 403
+    Anchors = [akTop, akLeft, akRight]
+    BorderSpacing.Around = 10
+    ItemHeight = 20
+    TabOrder = 0
+    Text = 'cbb_ex'
+  end
+  object mds: TMemDataset
+    FieldDefs = <>
+    Left = 68
+    Top = 55
+  end
+  object qry: TSQLQuery
+    FieldDefs = <>
+    Database = SqliteConn
+    Transaction = trans
+    Left = 120
+    Top = 55
+  end
+  object SqliteConn: TSQLite3Connection
+    Connected = False
+    LoginPrompt = False
+    DatabaseName = 'D:\archive\laz_proj\cbb_ex\cbb_ex.db'
+    KeepConnection = False
+    Params.Strings = (
+      'AlwaysUseMemo=1'
+    )
+    Transaction = trans
+    CharSet = 'UTF8'
+    AlwaysUseBigint = False
+    AlwaysUseMemo = True
+    Left = 184
+    Top = 55
+  end
+  object LibLoad: TSQLDBLibraryLoader
+    Enabled = False
+    ConnectionType = 'SQLite3'
+    LibraryName = 'D:\archive\laz_proj\cbb_ex\sqlite3.dll'
+    Left = 256
+    Top = 56
+  end
+  object trans: TSQLTransaction
+    Active = False
+    Database = SqliteConn
+    Left = 16
+    Top = 56
+  end
+  object alist: TActionList
+    Left = 320
+    Top = 56
+    object actFillCbb: TAction
+      Caption = 'actFillCbb'
+      OnExecute = actFillCbbExecute
+    end
+    object ActCbbChange: TAction
+      Caption = 'ActCbbChange'
+      OnExecute = ActCbbChangeExecute
+    end
+  end
+end
