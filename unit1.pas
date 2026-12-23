@@ -28,6 +28,7 @@ type
     Button1: TButton;
     cbb_1: TComboBox;
     cbb_2: TComboBox;
+    cbb_3: TComboBox;
     mds: TMemDataset;
     LibLoad: TSQLDBLibraryLoader;
     oDlg: TOpenDialog;
@@ -136,8 +137,18 @@ begin
     Items.Clear;
     for i := 0 to Cnt do Items.Add(Format('Cbb_2: Item #%d',[i + 1]));
     ItemIndex := 0;
+    // Как csDropDownList, но оставляем пользовательскую отрисовку пунктов.
+    // GTK открывает такой список по щелчку в любой области комбобокса.
     Style := csOwnerDrawFixed;
     OnDrawItem := @Cbb_2_DrawItem;
+  end;
+
+  with cbb_3 do
+  begin
+    Items.Clear;
+    for i := 0 to Cnt do Items.Add(Format('Cbb_3: Item #%d',[i + 1]));
+    ItemIndex := 0;
+    Style := csDropDownList;
   end;
 end;
 
