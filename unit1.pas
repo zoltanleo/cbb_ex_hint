@@ -79,6 +79,9 @@ begin
 end;
 
 procedure TStaffHintWindow.ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
+type
+  TMarkupTag = (mtBold, mtItalic, mtUnderline, mtStrikeOut);
+  TMarkupTagStack = array of TMarkupTag;
 var
   HintBounds: TRect;
   Lines: TStringList;
@@ -87,16 +90,168 @@ var
   HintWidth: Integer;
   HintHeight: Integer;
   LineCount: Integer;
+
+  function GetMarkupTag(const ATagText: string;
+    out ATagKind: TMarkupTag; out AIsClosingTag: Boolean): Boolean;
+  var
+    NormalizedTag: string;
+  begin
+    NormalizedTag := LowerCase(ATagText);
+    AIsClosingTag := False;
+
+    if (NormalizedTag = '<b>') or (NormalizedTag = '</b>') then
+    begin
+      ATagKind := mtBold;
+      AIsClosingTag := NormalizedTag = '</b>';
+      Exit(True);
+    end;
+    if (NormalizedTag = '<i>') or (NormalizedTag = '</i>') then
+    begin
+      ATagKind := mtItalic;
+      AIsClosingTag := NormalizedTag = '</i>';
+      Exit(True);
+    end;
+    if (NormalizedTag = '<u>') or (NormalizedTag = '</u>') then
+    begin
+      ATagKind := mtUnderline;
+      AIsClosingTag := NormalizedTag = '</u>';
+      Exit(True);
+    end;
+    if (NormalizedTag = '<s>') or (NormalizedTag = '</s>') then
+    begin
+      ATagKind := mtStrikeOut;
+      AIsClosingTag := NormalizedTag = '</s>';
+      Exit(True);
+    end;
+
+    Result := False;
+  end;
+
+  function MeasureLineWidth(const ALine: string): Integer;
+  var
+    TextRun: string;
+    TagText: string;
+    TagStack: TMarkupTagStack;
+    TagKind: TMarkupTag;
+    IsClosingTag: Boolean;
+    TagEnd: Integer;
+    StackCount: Integer;
+    BoldCount: Integer;
+    ItalicCount: Integer;
+    UnderlineCount: Integer;
+    StrikeOutCount: Integer;
+    TextIndex: Integer;
+    LineWidth: Integer;
+    BaseFontStyle: TFontStyles;
+    CurrentFontStyle: TFontStyles;
+
+    procedure MeasureRun;
+    begin
+      if TextRun = '' then
+        Exit;
+
+      CurrentFontStyle := BaseFontStyle;
+      if BoldCount > 0 then
+        Include(CurrentFontStyle, fsBold);
+      if ItalicCount > 0 then
+        Include(CurrentFontStyle, fsItalic);
+      if UnderlineCount > 0 then
+        Include(CurrentFontStyle, fsUnderline);
+      if StrikeOutCount > 0 then
+        Include(CurrentFontStyle, fsStrikeOut);
+
+      Canvas.Font.Style := CurrentFontStyle;
+      Inc(LineWidth, Canvas.TextWidth(TextRun));
+      TextRun := '';
+    end;
+
+  begin
+    LineWidth := 0;
+    TextRun := '';
+    SetLength(TagStack, 0);
+    StackCount := 0;
+    BoldCount := 0;
+    ItalicCount := 0;
+    UnderlineCount := 0;
+    StrikeOutCount := 0;
+    BaseFontStyle := Font.Style;
+
+    TextIndex := 1;
+    while TextIndex <= Length(ALine) do
+    begin
+      if ALine[TextIndex] = '<' then
+      begin
+        TagEnd := TextIndex + 1;
+        while TagEnd <= Length(ALine) do
+        begin
+          if ALine[TagEnd] = '>' then
+            Break;
+          Inc(TagEnd);
+        end;
+
+        if TagEnd <= Length(ALine) then
+        begin
+          TagText := Copy(ALine, TextIndex, TagEnd - TextIndex + 1);
+          if GetMarkupTag(TagText, TagKind, IsClosingTag) then
+          begin
+            if not IsClosingTag then
+            begin
+              MeasureRun;
+              SetLength(TagStack, StackCount + 1);
+              TagStack[StackCount] := TagKind;
+              Inc(StackCount);
+              case TagKind of
+                mtBold: Inc(BoldCount);
+                mtItalic: Inc(ItalicCount);
+                mtUnderline: Inc(UnderlineCount);
+                mtStrikeOut: Inc(StrikeOutCount);
+              end;
+            end
+            else if (StackCount > 0) and
+              (TagStack[StackCount - 1] = TagKind) then
+            begin
+              MeasureRun;
+              Dec(StackCount);
+              SetLength(TagStack, StackCount);
+              case TagKind of
+                mtBold: Dec(BoldCount);
+                mtItalic: Dec(ItalicCount);
+                mtUnderline: Dec(UnderlineCount);
+                mtStrikeOut: Dec(StrikeOutCount);
+              end;
+            end
+            else
+              TextRun := TextRun + TagText;
+
+            TextIndex := TagEnd + 1;
+            Continue;
+          end;
+
+          TextRun := TextRun + TagText;
+          TextIndex := TagEnd + 1;
+          Continue;
+        end;
+      end;
+
+      TextRun := TextRun + ALine[TextIndex];
+      Inc(TextIndex);
+    end;
+
+    MeasureRun;
+    Result := LineWidth;
+    Canvas.Font.Assign(Font);
+  end;
 begin
   Lines := TStringList.Create;
   try
     Lines.Text := AText;
+    Canvas.Font.Assign(Font);
     MaxLineWidth := 0;
     for i := 0 to Lines.Count - 1 do
-      MaxLineWidth := Max(MaxLineWidth, Canvas.TextWidth(Lines[i]));
+      MaxLineWidth := Max(MaxLineWidth, MeasureLineWidth(Lines[i]));
 
-    // THintWindow leaves four pixels for the border on each side.
-    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WW')) + 8;
+    // Text is drawn four pixels from each side of the hint window.
+    HintWidth := Max(MinWidth, MaxLineWidth + 8);
     LineCount := 1;
     for i := 1 to Length(AText) do
       if AText[i] = #10 then
