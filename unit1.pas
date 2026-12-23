@@ -55,6 +55,7 @@ type
     FCbb1WasDroppedDownOnMouseDown: Boolean;
     procedure HideStaffHint;
     procedure ShowStaffHint(ItemIndex: Integer);
+    function GetFormatTextHint: string;
   end;
 
 var
@@ -158,7 +159,7 @@ begin
     Items.Clear;
     for i := 0 to Cnt do Items.Add(Format('Cbb_3: Item #%d',[i + 1]));
     ItemIndex := 0;
-    Style := csDropDownList;
+    Style := csDropDown       ;
   end;
 end;
 
@@ -285,6 +286,31 @@ begin
     FItemHint.HideText;
 end;
 
+function TForm1.GetFormatTextHint: string;
+var
+  StaffList: string;
+  LineStart: SizeInt;
+  DelimiterPos: SizeInt;
+begin
+  StaffList := mds.FieldByName('staff_list').AsString;
+  Result := mds.FieldByName('group_name').AsString + ':' + LineEnding;
+
+  LineStart := 1;
+  while True do
+  begin
+    DelimiterPos := Pos('~', Copy(StaffList, LineStart, Length(StaffList)));
+    if DelimiterPos = 0 then
+    begin
+      Result := Result + Copy(StaffList, LineStart, Length(StaffList));
+      Break;
+    end;
+
+    Inc(DelimiterPos, LineStart - 1);
+    Result := Result + Copy(StaffList, LineStart, DelimiterPos - LineStart) + LineEnding;
+    LineStart := DelimiterPos + 1;
+  end;
+end;
+
 procedure TForm1.ShowStaffHint(ItemIndex: Integer);
 var
   StaffID: PtrInt;
@@ -303,7 +329,11 @@ begin
   StaffID := PtrInt(cbb_1.Items.Objects[ItemIndex]);
   StaffList := '';
   if mds.Locate('ID', StaffID, []) then
+  begin
     StaffList := mds.FieldByName('staff_list').AsString;
+    if StaffList <> '' then
+      StaffList := GetFormatTextHint;
+  end;
 
   if StaffList = '' then
   begin

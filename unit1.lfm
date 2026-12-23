@@ -37,7 +37,7 @@ object Form1: TForm1
     Anchors = [akRight, akBottom]
     BorderSpacing.Around = 10
     Caption = 'Button1'
-    TabOrder = 1
+    TabOrder = 3
   end
   object cbb_2: TComboBox
     AnchorSideLeft.Control = Owner
@@ -52,7 +52,7 @@ object Form1: TForm1
     Anchors = [akTop, akLeft, akRight]
     BorderSpacing.Around = 10
     ItemHeight = 20
-    TabOrder = 2
+    TabOrder = 1
     Text = 'cbb_2'
     OnDrawItem = Cbb_2_DrawItem
   end
@@ -69,7 +69,7 @@ object Form1: TForm1
     Anchors = [akTop, akLeft, akRight]
     BorderSpacing.Around = 10
     ItemHeight = 20
-    TabOrder = 3
+    TabOrder = 2
     Text = 'cbb_3'
   end
   object mds: TMemDataset
