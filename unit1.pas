@@ -11,6 +11,7 @@ uses
 type
   TStaffHintWindow = class(THintWindow)
   protected
+    procedure Paint; override;
     procedure WndProc(var Message: TLMessage); override;
   public
     constructor Create(AOwner: TComponent); override;
@@ -77,8 +78,7 @@ begin
   Font.Color := clInfoText;
 end;
 
-procedure TStaffHintWindow.ShowText(const AText: string;
-  const ScreenPoint: TPoint; MinWidth: Integer);
+procedure TStaffHintWindow.ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
 var
   HintBounds: TRect;
   Lines: TStringList;
@@ -95,12 +95,13 @@ begin
     for i := 0 to Lines.Count - 1 do
       MaxLineWidth := Max(MaxLineWidth, Canvas.TextWidth(Lines[i]));
 
-    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WW'));
+    // THintWindow leaves four pixels for the border on each side.
+    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WW')) + 8;
     LineCount := 1;
     for i := 1 to Length(AText) do
       if AText[i] = #10 then
         Inc(LineCount);
-    HintHeight := LineCount * Canvas.TextHeight('W');
+    HintHeight := LineCount * Canvas.TextHeight('W') + 8;
 
     HintBounds := Rect(ScreenPoint.X + 16, ScreenPoint.Y + 18,
       ScreenPoint.X + 16 + HintWidth, ScreenPoint.Y + 18 + HintHeight);
@@ -108,6 +109,223 @@ begin
   finally
     Lines.Free;
   end;
+end;
+
+procedure TStaffHintWindow.Paint;
+type
+  TMarkupTag = (mtBold, mtItalic, mtUnderline, mtStrikeOut);
+  TMarkupTagStack = array of TMarkupTag;
+var
+  ContentRect: TRect;
+  TextValue: string;
+  TextRun: string;
+  TagText: string;
+  TagStack: TMarkupTagStack;
+  TagKind: TMarkupTag;
+  IsClosingTag: Boolean;
+  TagEnd: Integer;
+  StackCount: Integer;
+  BoldCount: Integer;
+  ItalicCount: Integer;
+  UnderlineCount: Integer;
+  StrikeOutCount: Integer;
+  I: Integer;
+  TextX: Integer;
+  TextY: Integer;
+  LineHeight: Integer;
+  BaseFontStyle: TFontStyles;
+  CurrentFontStyle: TFontStyles;
+
+  procedure DrawRun;
+  begin
+    if TextRun = '' then
+      Exit;
+
+    CurrentFontStyle := BaseFontStyle;
+    if BoldCount > 0 then
+      Include(CurrentFontStyle, fsBold);
+    if ItalicCount > 0 then
+      Include(CurrentFontStyle, fsItalic);
+    if UnderlineCount > 0 then
+      Include(CurrentFontStyle, fsUnderline);
+    if StrikeOutCount > 0 then
+      Include(CurrentFontStyle, fsStrikeOut);
+
+    Canvas.Font.Style := CurrentFontStyle;
+    Canvas.TextOut(TextX, TextY, TextRun);
+    Inc(TextX, Canvas.TextWidth(TextRun));
+    TextRun := '';
+  end;
+
+  procedure StartNewLine;
+  begin
+    DrawRun;
+    TextX := ContentRect.Left;
+    Inc(TextY, LineHeight);
+  end;
+
+  function GetMarkupTag(const ATagText: string;
+    out ATagKind: TMarkupTag; out AIsClosingTag: Boolean): Boolean;
+  var
+    NormalizedTag: string;
+  begin
+    NormalizedTag := LowerCase(ATagText);
+    AIsClosingTag := False;
+
+    if (NormalizedTag = '<b>') or (NormalizedTag = '</b>') then
+    begin
+      ATagKind := mtBold;
+      AIsClosingTag := NormalizedTag = '</b>';
+      Exit(True);
+    end;
+
+    if (NormalizedTag = '<i>') or (NormalizedTag = '</i>') then
+    begin
+      ATagKind := mtItalic;
+      AIsClosingTag := NormalizedTag = '</i>';
+      Exit(True);
+    end;
+
+    if (NormalizedTag = '<u>') or (NormalizedTag = '</u>') then
+    begin
+      ATagKind := mtUnderline;
+      AIsClosingTag := NormalizedTag = '</u>';
+      Exit(True);
+    end;
+
+    if (NormalizedTag = '<s>') or (NormalizedTag = '</s>') then
+    begin
+      ATagKind := mtStrikeOut;
+      AIsClosingTag := NormalizedTag = '</s>';
+      Exit(True);
+    end;
+
+    Result := False;
+  end;
+
+  procedure ChangeTagCount(ATagKind: TMarkupTag; ADelta: Integer);
+  begin
+    case ATagKind of
+      mtBold:
+        Inc(BoldCount, ADelta);
+      mtItalic:
+        Inc(ItalicCount, ADelta);
+      mtUnderline:
+        Inc(UnderlineCount, ADelta);
+      mtStrikeOut:
+        Inc(StrikeOutCount, ADelta);
+    end;
+  end;
+
+begin
+  if ControlCount > 0 then
+  begin
+    inherited Paint;
+    Exit;
+  end;
+
+  // Keep the standard hint background and border, then replace its plain text.
+  inherited Paint;
+
+  ContentRect := ClientRect;
+  Canvas.Brush.Style := bsSolid;
+  Canvas.Brush.Color := Color;
+  Canvas.FillRect(ContentRect);
+  Canvas.Brush.Style := bsClear;
+
+  // The full client area uses the hint color; draw a uniform edge over the
+  // raised-edge highlight that can otherwise remain white on some themes.
+  Canvas.Pen.Color := clGray;
+  Canvas.Pen.Width := 1;
+  Canvas.Rectangle(ContentRect);
+  InflateRect(ContentRect, -4, -4);
+
+  Canvas.Font.Assign(Font);
+  BaseFontStyle := Canvas.Font.Style;
+
+  TextValue := Caption;
+  TextRun := '';
+  SetLength(TagStack, 0);
+  StackCount := 0;
+  BoldCount := 0;
+  ItalicCount := 0;
+  UnderlineCount := 0;
+  StrikeOutCount := 0;
+
+  TextX := ContentRect.Left;
+  TextY := ContentRect.Top;
+  LineHeight := Canvas.TextHeight('W');
+  if LineHeight < 1 then
+    LineHeight := 1;
+
+  I := 1;
+  while I <= Length(TextValue) do
+  begin
+    if TextValue[I] = #13 then
+    begin
+      Inc(I);
+      Continue;
+    end;
+
+    if TextValue[I] = #10 then
+    begin
+      StartNewLine;
+      Inc(I);
+      Continue;
+    end;
+
+    if TextValue[I] = '<' then
+    begin
+      TagEnd := I + 1;
+      while TagEnd <= Length(TextValue) do
+      begin
+        if (TextValue[TagEnd] = '>') or (TextValue[TagEnd] = #10) then
+          Break;
+        Inc(TagEnd);
+      end;
+
+      if TagEnd <= Length(TextValue) then
+      begin
+        if TextValue[TagEnd] = '>' then
+        begin
+          TagText := Copy(TextValue, I, TagEnd - I + 1);
+
+          if GetMarkupTag(TagText, TagKind, IsClosingTag) then
+          begin
+            if not IsClosingTag then
+            begin
+              DrawRun;
+              SetLength(TagStack, StackCount + 1);
+              TagStack[StackCount] := TagKind;
+              Inc(StackCount);
+              ChangeTagCount(TagKind, 1);
+            end
+            else if (StackCount > 0) and
+              (TagStack[StackCount - 1] = TagKind) then
+            begin
+              DrawRun;
+              Dec(StackCount);
+              ChangeTagCount(TagKind, -1);
+              SetLength(TagStack, StackCount);
+            end
+            else
+              TextRun := TextRun + TagText;
+          end
+          else
+            TextRun := TextRun + TagText;
+
+          I := TagEnd + 1;
+          Continue;
+        end;
+      end;
+    end;
+
+    TextRun := TextRun + TextValue[I];
+    Inc(I);
+  end;
+
+  DrawRun;
+  Canvas.Font.Assign(Font);
 end;
 
 procedure TStaffHintWindow.HideText;
@@ -321,7 +539,7 @@ var
   StaffLine: string;
 
   procedure AppendWrappedText(const AText, FirstPrefix,
-    ContinuationPrefix: string);
+    ContinuationPrefix, OpenTag, CloseTag: string);
   var
     Remaining: string;
     Chunk: string;
@@ -370,7 +588,7 @@ var
       end;
 
       Chunk := UTF8Copy(Remaining, 1, FitCount);
-      Result := Result + CurrentPrefix + Chunk + LineEnding;
+      Result := Result + CurrentPrefix + OpenTag + Chunk + CloseTag + LineEnding;
       Remaining := UTF8Copy(Remaining, FitCount + 1, CharCount - FitCount);
       Remaining := TrimLeft(Remaining);
       CurrentPrefix := ContinuationPrefix;
@@ -389,7 +607,8 @@ begin
     MaxTextWidth := 1;
 
   Result := '';
-  AppendWrappedText(mds.FieldByName('group_name').AsString + ':', Indent, Indent);
+  AppendWrappedText(mds.FieldByName('group_name').AsString + ':', Indent, Indent,
+    '<b><u>', '</u></b>');
   Result := Result + LineEnding;
 
   LineStart := 1;
@@ -400,14 +619,14 @@ begin
     begin
       StaffLine := Copy(StaffList, LineStart, Length(StaffList));
       if UTF8Trim(StaffLine) <> '' then
-        AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ');
+        AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ', '<i>', '</i>');
       Break;
     end;
 
     Inc(DelimiterPos, LineStart - 1);
     StaffLine := Copy(StaffList, LineStart, DelimiterPos - LineStart);
     if UTF8Trim(StaffLine) <> '' then
-      AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ');
+      AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ', '<i>', '</i>');
     LineStart := DelimiterPos + 1;
   end;
 
