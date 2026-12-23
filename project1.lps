@@ -7,7 +7,7 @@
     <Units>
       <Unit>
         <Filename Value="project1.lpr"/>
-        <UsageCount Value="35"/>
+        <UsageCount Value="36"/>
         <EditorIndex Value="-1"/>
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
@@ -17,10 +17,10 @@
         <Filename Value="unit1.pas"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
-        <UsageCount Value="35"/>
+        <UsageCount Value="36"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="328"/>
-        <CursorPos X="26" Y="324"/>
+        <TopLine Value="138"/>
+        <CursorPos X="31" Y="146"/>
         <Bookmarks Count="2">
           <Item0 X="11" Y="207" Left="1" Top="185" ID="1"/>
           <Item1 X="10" Y="397" Left="1" Top="365" ID="2"/>
@@ -30,7 +30,7 @@
         <Filename Value="D:\portable\lazarus\laz_trunk\lazarus\lcl\lcltype.pp"/>
         <UnitName Value="LCLType"/>
         <Loaded Value="True"/>
-        <UsageCount Value="13"/>
+        <UsageCount Value="14"/>
         <EditorIndex Value="1"/>
         <TopLine Value="1145"/>
         <CursorPos Y="1161"/>

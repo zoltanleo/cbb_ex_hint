@@ -86,7 +86,7 @@ var
   MaxLineWidth: Integer;
   HintWidth: Integer;
   HintHeight: Integer;
-  LineHeight: Integer;
+  LineCount: Integer;
 begin
   Lines := TStringList.Create;
   try
@@ -95,10 +95,12 @@ begin
     for i := 0 to Lines.Count - 1 do
       MaxLineWidth := Max(MaxLineWidth, Canvas.TextWidth(Lines[i]));
 
-    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WWWW'));
-    LineHeight := Canvas.TextHeight('W');
-    HintHeight := Lines.Count * LineHeight + LineHeight +
-      Canvas.TextHeight('WWW');
+    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WW'));
+    LineCount := 1;
+    for i := 1 to Length(AText) do
+      if AText[i] = #10 then
+        Inc(LineCount);
+    HintHeight := LineCount * Canvas.TextHeight('W');
 
     HintBounds := Rect(ScreenPoint.X + 16, ScreenPoint.Y + 18,
       ScreenPoint.X + 16 + HintWidth, ScreenPoint.Y + 18 + HintHeight);
@@ -311,11 +313,84 @@ end;
 function TForm1.GetFormatTextHint: string;
 var
   StaffList: string;
+  Indent: string;
+  IndentWidth: Integer;
+  MaxTextWidth: Integer;
   LineStart: SizeInt;
   DelimiterPos: SizeInt;
+  StaffLine: string;
+
+  procedure AppendWrappedText(const AText, FirstPrefix,
+    ContinuationPrefix: string);
+  var
+    Remaining: string;
+    Chunk: string;
+    CurrentPrefix: string;
+    AvailableWidth: Integer;
+    CharCount: Integer;
+    FitCount: Integer;
+    BreakAt: Integer;
+    i: Integer;
+  begin
+    Remaining := AText;
+    CurrentPrefix := FirstPrefix;
+
+    if Remaining = '' then
+    begin
+      Result := Result + CurrentPrefix + LineEnding;
+      Exit;
+    end;
+
+    while Remaining <> '' do
+    begin
+      AvailableWidth := MaxTextWidth - FItemHint.Canvas.TextWidth(CurrentPrefix);
+      if AvailableWidth < 1 then
+        AvailableWidth := 1;
+
+      CharCount := UTF8Length(Remaining);
+      FitCount := 0;
+      for i := 1 to CharCount do
+      begin
+        if FItemHint.Canvas.TextWidth(UTF8Copy(Remaining, 1, i)) > AvailableWidth then
+          Break;
+        FitCount := i;
+      end;
+      if FitCount = 0 then
+        FitCount := 1;
+
+      // When possible, wrap at a space so words stay intact.
+      if FitCount < CharCount then
+      begin
+        BreakAt := 0;
+        for i := 1 to FitCount do
+          if UTF8Copy(Remaining, i, 1) = ' ' then
+            BreakAt := i;
+        if BreakAt > 1 then
+          FitCount := BreakAt - 1;
+      end;
+
+      Chunk := UTF8Copy(Remaining, 1, FitCount);
+      Result := Result + CurrentPrefix + Chunk + LineEnding;
+      Remaining := UTF8Copy(Remaining, FitCount + 1, CharCount - FitCount);
+      Remaining := TrimLeft(Remaining);
+      CurrentPrefix := ContinuationPrefix;
+    end;
+  end;
 begin
-  StaffList := UTF8Trim(mds.FieldByName('staff_list').AsString);
-  Result := mds.FieldByName('group_name').AsString + ':' + LineEnding;
+  StaffList := mds.FieldByName('staff_list').AsString;
+
+  Indent := '';
+  IndentWidth := FItemHint.Canvas.TextWidth('WW');
+  while FItemHint.Canvas.TextWidth(Indent) < IndentWidth do
+    Indent := Indent + ' ';
+
+  MaxTextWidth := cbb_1.Width - FItemHint.Canvas.TextWidth('WW');
+  if MaxTextWidth < 1 then
+    MaxTextWidth := 1;
+
+  Result := '';
+  AppendWrappedText(mds.FieldByName('group_name').AsString + ':', Indent, Indent);
+  Result := Result + LineEnding;
 
   LineStart := 1;
   while True do
@@ -323,14 +398,22 @@ begin
     DelimiterPos := Pos('~', Copy(StaffList, LineStart, Length(StaffList)));
     if (DelimiterPos = 0) then
     begin
-      Result := Result + Copy(StaffList, LineStart, Length(StaffList));
+      StaffLine := Copy(StaffList, LineStart, Length(StaffList));
+      if UTF8Trim(StaffLine) <> '' then
+        AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ');
       Break;
     end;
 
     Inc(DelimiterPos, LineStart - 1);
-    Result := Result + Copy(StaffList, LineStart, DelimiterPos - LineStart) + LineEnding;
+    StaffLine := Copy(StaffList, LineStart, DelimiterPos - LineStart);
+    if UTF8Trim(StaffLine) <> '' then
+      AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ');
     LineStart := DelimiterPos + 1;
   end;
+
+  // Every content line already ends in a line break; add one more for two
+  // empty lines after the final entry.
+  Result := Result + LineEnding;
 end;
 
 procedure TForm1.ShowStaffHint(ItemIndex: Integer);
