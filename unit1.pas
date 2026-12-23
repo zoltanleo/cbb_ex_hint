@@ -186,12 +186,34 @@ end;
 { TForm1 }
 
 procedure TForm1.FormCreate(Sender: TObject);
+const
+   SystemSQLite3DefaultSimlinkLinuxDebian_x64 = '/usr/lib/x86_64-linux-gnu/libsqlite3.so.0';{debian, ubuntu}
+   SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64 = '/usr/lib64/libsqlite3.so.0';{расположение файла для Fedora(?) и OpenSuse}
+   SystemSQLite3DefaultSimlinkLinuxFedora_x64 = '/lib64/libsqlite3.so.0';{расположение файла для Fedora}
+   SystemSQLite3DefaultSimlinkCocoa = '/usr/lib/sqlite3/libtclsqlite3.dylib';{реальное расположение файла}
 begin
   FHintItemIndex := -1;
   FComboParts := Default(TComboParts);
   FItemHint := TStaffHintWindow.Create(Self);
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
+
+  SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
+
+  LibLoad.LibraryName:= '';
+  {$IFDEF MSWINDOWS}
+    LibLoad.LibraryName := ExtractFilePath(Application.ExeName) + 'sqlite3.dll';
+  {$ELSE}
+    {$IFDEF LINUX}
+      if FileExists(SystemSQLite3DefaultSimlinkLinuxDebian_x64) then
+        LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxDebian_x64
+        else if FileExists(SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64) then
+          LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64
+          else LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxFedora_x64;
+    {$ELSE}
+      LibLoad.LibraryName := SystemSQLite3DefaultSimlinkCocoa;
+    {$ENDIF}
+  {$ENDIF}
 
   with mds do
   begin
