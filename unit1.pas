@@ -123,7 +123,10 @@ begin
   with cbb_1 do
   begin
     Items.Clear;
-    Style := csOwnerDrawFixed;
+    // GTK позиционирует список не ниже поля для editable combo.
+    // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод.
+    Style := csOwnerDrawEditableFixed;
+    ReadOnly := True;
     ShowHint := False;
     OnDropDown := @actCbb_1_OpenedExecute;
     OnCloseUp := @actCbb_1_ClosedExecute;
