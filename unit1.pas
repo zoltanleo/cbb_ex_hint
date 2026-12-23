@@ -45,9 +45,14 @@ type
     procedure Cbb_1_MouseLeave(Sender: TObject);
     procedure Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+    procedure Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure Cbb_1_MouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
   private
     FItemHint: TStaffHintWindow;
     FHintItemIndex: Integer;
+    FCbb1WasDroppedDownOnMouseDown: Boolean;
     procedure HideStaffHint;
     procedure ShowStaffHint(ItemIndex: Integer);
   end;
@@ -133,6 +138,8 @@ begin
     OnMouseMove := @Cbb_1_MouseMove;
     OnMouseLeave := @Cbb_1_MouseLeave;
     OnDrawItem := @Cbb_1_DrawItem;
+    OnMouseDown := @Cbb_1_MouseDown;
+    OnMouseUp := @Cbb_1_MouseUp;
   end;
 
   with cbb_2 do
@@ -169,6 +176,25 @@ end;
 procedure TForm1.Cbb_1_MouseLeave(Sender: TObject);
 begin
   HideStaffHint;
+end;
+
+procedure TForm1.Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if Button = mbLeft then
+    FCbb1WasDroppedDownOnMouseDown := cbb_1.DroppedDown;
+end;
+
+procedure TForm1.Cbb_1_MouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if Button <> mbLeft then
+    Exit;
+
+  if not FCbb1WasDroppedDownOnMouseDown and not cbb_1.DroppedDown then
+    cbb_1.DroppedDown := True;
+
+  FCbb1WasDroppedDownOnMouseDown := False;
 end;
 
 procedure TForm1.Cbb_1_DrawItem(Control: TWinControl; Index: Integer;
