@@ -231,6 +231,7 @@ begin
   begin
     Items.Clear;
     for i := 0 to Cnt do Items.Add(Format('Cbb_2: Item #%d',[i + 1]));
+    ItemIndex := 0;
     Style := csOwnerDrawFixed;
     OnDrawItem := @Cbb_2_DrawItem;
   end;
@@ -431,7 +432,7 @@ begin
     {$ENDIF}
   {$ENDIF}
 
-  if ((LibName = '') and oDlg.Execute)
+  if ((LibFullName = '') and oDlg.Execute)
     then LibLoad.LibraryName := oDlg.FileName
     else LibLoad.LibraryName := LibFullName;
 
