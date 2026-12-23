@@ -6,40 +6,7 @@ interface
 
 uses
   Classes, SysUtils, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms, Controls,
-  Graphics, Dialogs, StdCtrls, ActnList, LCLType, LCLIntf, LMessages,
-  {$IF defined(LCLQt5) or defined(LCLQt6)}
-  qtwidgets,
-  {$IFEND}
-  {$IFDEF LCLGtk2}
-  gtk2, Gtk2Def, Gtk2Proc, Gtk2WSStdCtrls,
-  {$ENDIF}
-  {$IFDEF LCLGtk3}
-  LazGtk3, gtk3widgets,
-  {$ENDIF}
-  Types;
-
-type
-  TComboParts = record
-    Combo, Item, List: PtrUInt;
-  end;
-
-{$IFDEF LCLWin32}
-type
-  TNativeComboBoxInfo = record
-    cbSize: DWORD;
-    rcItem: TRect;
-    rcButton: TRect;
-    stateButton: DWORD;
-    hwndCombo: HWND;
-    hwndItem: HWND;
-    hwndList: HWND;
-  end;
-
-const
-  CB_GETCOMBOBOXINFO_MSG = $0164;
-{$ENDIF}
-
-function GetComboParts(cbb: TCustomComboBox; out P: TComboParts): Boolean;
+  Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, Types;
 
 type
   TStaffHintWindow = class(THintWindow)
@@ -80,7 +47,6 @@ type
   private
     FItemHint: TStaffHintWindow;
     FHintItemIndex: Integer;
-    FComboParts: TComboParts;
     procedure HideStaffHint;
     procedure ShowStaffHint(ItemIndex: Integer);
   end;
@@ -91,67 +57,6 @@ var
 implementation
 
 {$R *.lfm}
-
-function GetComboParts(cbb: TCustomComboBox; out P: TComboParts): Boolean;
-{$IFDEF LCLWin32}
-var
-  Info: TNativeComboBoxInfo;
-{$ENDIF}
-{$IF defined(LCLQt5) or defined(LCLQt6)}
-var
-  Q: TQtComboBox;
-{$IFEND}
-{$IFDEF LCLGtk2}
-var
-  W: PGtkWidget;
-{$ENDIF}
-{$IFDEF LCLGtk3}
-var
-  G: TGtk3ComboBox;
-{$ENDIF}
-begin
-  P := Default(TComboParts);
-  Result := False;
-  if not cbb.HandleAllocated then Exit;
-
-  {$IFDEF LCLWin32}
-  Info := Default(TNativeComboBoxInfo);
-  Info.cbSize := SizeOf(Info);
-  if SendMessage(cbb.Handle, CB_GETCOMBOBOXINFO_MSG, 0,
-      LPARAM(@Info)) = 0 then
-    Exit;
-  P.Combo := PtrUInt(Info.hwndCombo);
-  P.Item := PtrUInt(Info.hwndItem);
-  P.List := PtrUInt(Info.hwndList);
-  Result := True;
-  {$ENDIF}
-
-  {$IF defined(LCLQt5) or defined(LCLQt6)}
-  Q := TQtComboBox(cbb.Handle);
-  P.Combo := PtrUInt(Q.Widget);
-  if Q.LineEdit <> nil then
-    P.Item := PtrUInt(Q.LineEdit.Widget);
-  P.List := PtrUInt(Q.DropList.Widget);
-  Result := True;
-  {$IFEND}
-
-  {$IFDEF LCLGtk2}
-  W := GetWidgetInfo(Pointer(cbb.Handle))^.CoreWidget;
-  P.Combo := PtrUInt(W);
-  P.Item := PtrUInt(GetComboBoxEntry(W));
-  P.List := PtrUInt(PGtkComboBoxPrivate(PGtkComboBox(W)^.priv)^.popup_widget);
-  Result := True;
-  {$ENDIF}
-
-  {$IFDEF LCLGtk3}
-  G := TGtk3ComboBox(cbb.Handle);
-  P.Combo := PtrUInt(G.Widget);
-  if cbb.Style.HasEditBox then
-    P.Item := PtrUInt(PGtkComboBox(G.Widget)^.get_child);
-  P.List := PtrUInt(G.GetPopupWidget);
-  Result := True;
-  {$ENDIF}
-end;
 
 { TStaffHintWindow }
 
@@ -196,7 +101,6 @@ var
   i: SizeInt = 0;
 begin
   FHintItemIndex := -1;
-  FComboParts := Default(TComboParts);
   FItemHint := TStaffHintWindow.Create(Self);
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
@@ -289,7 +193,7 @@ begin
   C.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 
   // Показываем подсказку для подсвеченной строки выпадающего списка.
-  if IsDropListItem and (FComboParts.List <> 0) then
+  if IsDropListItem then
   begin
     if IsHighlighted then
       ShowStaffHint(Index)
@@ -389,14 +293,11 @@ end;
 procedure TForm1.actCbb_1_OpenedExecute(Sender: TObject);
 begin
   HideStaffHint;
-  if not GetComboParts(cbb_1, FComboParts) or (FComboParts.List = 0) then
-    FComboParts := Default(TComboParts);
 end;
 
 procedure TForm1.actCbb_1_ClosedExecute(Sender: TObject);
 begin
   HideStaffHint;
-  FComboParts := Default(TComboParts);
 end;
 
 procedure TForm1.FormShow(Sender: TObject);

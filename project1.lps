@@ -19,8 +19,8 @@
         <LoadedDesigner Value="True"/>
         <UsageCount Value="31"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="215"/>
-        <CursorPos X="19" Y="234"/>
+        <TopLine Value="5"/>
+        <CursorPos X="22" Y="28"/>
         <Bookmarks Count="2">
           <Item0 X="11" Y="198" Left="1" Top="176" ID="1"/>
           <Item1 X="10" Y="388" Left="1" Top="356" ID="2"/>
@@ -30,21 +30,13 @@
         <Filename Value="D:\portable\lazarus\laz_trunk\lazarus\lcl\lcltype.pp"/>
         <UnitName Value="LCLType"/>
         <Loaded Value="True"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="12"/>
         <EditorIndex Value="1"/>
         <TopLine Value="1145"/>
         <CursorPos Y="1161"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="255" TopLine="252"/>
-      </Position>
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="237" Column="42" TopLine="227"/>
-      </Position>
       <Position>
         <Filename Value="unit1.pas"/>
         <Caret Line="254" TopLine="251"/>
@@ -156,6 +148,14 @@
       <Position>
         <Filename Value="unit1.pas"/>
         <Caret Line="434" Column="19" TopLine="241"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="291" Column="55" TopLine="272"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="83" Column="5" TopLine="67"/>
       </Position>
     </JumpHistory>
     <RunParams>
