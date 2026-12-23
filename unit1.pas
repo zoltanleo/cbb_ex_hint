@@ -55,24 +55,28 @@ type
 
   TForm1 = class(TForm)
     actFillCbb: TAction;
+    actCbb_1_Opened: TAction;
+    actCbb_1_Closed: TAction;
     alist: TActionList;
     Button1: TButton;
-    cbb_ex: TComboBox;
+    cbb_1: TComboBox;
+    cbb_2: TComboBox;
     mds: TMemDataset;
     LibLoad: TSQLDBLibraryLoader;
+    oDlg: TOpenDialog;
     SqliteConn: TSQLite3Connection;
     qry: TSQLQuery;
     trans: TSQLTransaction;
+    procedure actCbb_1_ClosedExecute(Sender: TObject);
+    procedure actCbb_1_OpenedExecute(Sender: TObject);
     procedure actFillCbbExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
-    procedure ComboOpened(Sender: TObject);
-    procedure ComboClosed(Sender: TObject);
-    procedure ComboMouseMove(Sender: TObject; Shift: TShiftState;
+    procedure Cbb_1_MouseMove(Sender: TObject; Shift: TShiftState;
       X, Y: Integer);
-    procedure ComboMouseLeave(Sender: TObject);
-    procedure ComboDrawItem(Control: TWinControl; Index: Integer;
-      ARect: TRect; State: TOwnerDrawState);
+    procedure Cbb_1_MouseLeave(Sender: TObject);
+    procedure Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+    procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
   private
     FItemHint: TStaffHintWindow;
     FHintItemIndex: Integer;
@@ -187,10 +191,9 @@ end;
 
 procedure TForm1.FormCreate(Sender: TObject);
 const
-   SystemSQLite3DefaultSimlinkLinuxDebian_x64 = '/usr/lib/x86_64-linux-gnu/libsqlite3.so.0';{debian, ubuntu}
-   SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64 = '/usr/lib64/libsqlite3.so.0';{расположение файла для Fedora(?) и OpenSuse}
-   SystemSQLite3DefaultSimlinkLinuxFedora_x64 = '/lib64/libsqlite3.so.0';{расположение файла для Fedora}
-   SystemSQLite3DefaultSimlinkCocoa = '/usr/lib/sqlite3/libtclsqlite3.dylib';{реальное расположение файла}
+  cnt = 4;
+var
+  i: SizeInt = 0;
 begin
   FHintItemIndex := -1;
   FComboParts := Default(TComboParts);
@@ -199,21 +202,6 @@ begin
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
   SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
-
-  LibLoad.LibraryName:= '';
-  {$IFDEF MSWINDOWS}
-    LibLoad.LibraryName := ExtractFilePath(Application.ExeName) + 'sqlite3.dll';
-  {$ELSE}
-    {$IFDEF LINUX}
-      if FileExists(SystemSQLite3DefaultSimlinkLinuxDebian_x64) then
-        LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxDebian_x64
-        else if FileExists(SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64) then
-          LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64
-          else LibLoad.LibraryName := SystemSQLite3DefaultSimlinkLinuxFedora_x64;
-    {$ELSE}
-      LibLoad.LibraryName := SystemSQLite3DefaultSimlinkCocoa;
-    {$ENDIF}
-  {$ENDIF}
 
   with mds do
   begin
@@ -227,84 +215,122 @@ begin
     Filtered:= False;
   end;
 
-  with cbb_ex do
+  with cbb_1 do
   begin
     Items.Clear;
     Style := csOwnerDrawFixed;
     ShowHint := False;
-    OnDropDown := @ComboOpened;
-    OnCloseUp := @ComboClosed;
-    OnMouseMove := @ComboMouseMove;
-    OnMouseLeave := @ComboMouseLeave;
-    OnDrawItem := @ComboDrawItem;
+    OnDropDown := @actCbb_1_OpenedExecute;
+    OnCloseUp := @actCbb_1_ClosedExecute;
+    OnMouseMove := @Cbb_1_MouseMove;
+    OnMouseLeave := @Cbb_1_MouseLeave;
+    OnDrawItem := @Cbb_1_DrawItem;
+  end;
+
+  with cbb_2 do
+  begin
+    Items.Clear;
+    for i := 0 to Cnt do Items.Add(Format('Cbb_2: Item #%d',[i + 1]));
+    Style := csOwnerDrawFixed;
+    OnDrawItem := @Cbb_2_DrawItem;
   end;
 end;
 
-procedure TForm1.ComboOpened(Sender: TObject);
+procedure TForm1.Cbb_1_MouseMove(Sender: TObject; Shift: TShiftState; X,
+  Y: Integer);
 begin
-  HideStaffHint;
-  if not GetComboParts(cbb_ex, FComboParts) or (FComboParts.List = 0) then
-    FComboParts := Default(TComboParts);
-end;
-
-procedure TForm1.ComboClosed(Sender: TObject);
-begin
-  HideStaffHint;
-  FComboParts := Default(TComboParts);
-end;
-
-procedure TForm1.ComboMouseMove(Sender: TObject; Shift: TShiftState;
-  X, Y: Integer);
-begin
-  if cbb_ex.DroppedDown or (cbb_ex.ItemIndex < 0) then
+  if cbb_1.DroppedDown or (cbb_1.ItemIndex < 0) then
   begin
     HideStaffHint;
     Exit;
   end;
-
-  ShowStaffHint(cbb_ex.ItemIndex);
+  ShowStaffHint(cbb_1.ItemIndex);
 end;
 
-procedure TForm1.ComboMouseLeave(Sender: TObject);
+procedure TForm1.Cbb_1_MouseLeave(Sender: TObject);
 begin
   HideStaffHint;
 end;
 
-procedure TForm1.ComboDrawItem(Control: TWinControl; Index: Integer;
+procedure TForm1.Cbb_1_DrawItem(Control: TWinControl; Index: Integer;
   ARect: TRect; State: TOwnerDrawState);
 var
   C: TCanvas;
   ItemText: string;
-  TextY: Integer;
+  TextY: SizeInt;
+  IsDropListItem: Boolean;
+  IsHighlighted: Boolean;
 begin
-  if (Index < 0) or (Index >= cbb_ex.Items.Count) then Exit;
+  if (Index < 0) or (Index >= cbb_1.Items.Count) then
+    Exit;
 
-  C := cbb_ex.Canvas;
-  ItemText := cbb_ex.Items[Index];
-  C.Font.Assign(cbb_ex.Font);
-  if odSelected in State then
+  C := cbb_1.Canvas;
+  ItemText := cbb_1.Items[Index];
+  C.Font.Assign(cbb_1.Font);
+
+  // Отделяем строку выпадающего списка от поля выбранного значения.
+  IsDropListItem := cbb_1.DroppedDown and not (odComboBoxEdit in State);
+  IsHighlighted := IsDropListItem and (odSelected in State);
+
+  // Свернутый ComboBox и обычные строки получают обычные цвета.
+  C.Brush.Color := cbb_1.Color;
+  C.Font.Color := cbb_1.Font.Color;
+
+  // В раскрытом списке выделяем текущую подсвеченную строку.
+  if IsHighlighted then
   begin
     C.Brush.Color := clHighlight;
     C.Font.Color := clHighlightText;
-  end
-  else
-  begin
-    C.Brush.Color := cbb_ex.Color;
-    C.Font.Color := cbb_ex.Font.Color;
   end;
+
   C.FillRect(ARect);
   TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - C.TextHeight(ItemText)) div 2;
   C.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 
-  // Owner-draw state is supplied by the LCL backend for the currently
-  // highlighted row, including when the pointer is over the native popup.
-  if cbb_ex.DroppedDown and (FComboParts.List <> 0) then
+  // Показываем подсказку для подсвеченной строки выпадающего списка.
+  if IsDropListItem and (FComboParts.List <> 0) then
   begin
-    if odSelected in State then
+    if IsHighlighted then
       ShowStaffHint(Index)
     else if Index = FHintItemIndex then
       HideStaffHint;
   end;
+end;
+
+procedure TForm1.Cbb_2_DrawItem(Control: TWinControl; Index: Integer;
+  ARect: TRect; State: TOwnerDrawState);
+var
+  C: TCanvas;
+  ItemText: string;
+  TextY: SizeInt;
+begin
+  if (Index < 0) or (Index >= cbb_2.Items.Count) then
+    Exit;
+
+  C := cbb_2.Canvas;
+  ItemText := cbb_2.Items[Index];
+  C.Font.Assign(cbb_2.Font);
+  C.Brush.Color := cbb_2.Color;
+  C.Font.Color := cbb_2.Font.Color;
+
+  // Используем цвета окна подсказки для подсвеченного пункта списка.
+  if odSelected in State then
+  begin
+    if Assigned(FItemHint) then
+    begin
+      C.Brush.Color := FItemHint.Color;
+      C.Font.Color := FItemHint.Font.Color;
+    end
+    else
+    begin
+      C.Brush.Color := clInfoBk;
+      C.Font.Color := clInfoText;
+    end;
+  end;
+
+  C.FillRect(ARect);
+  TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - C.TextHeight(ItemText)) div 2;
+  C.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 end;
 
 procedure TForm1.HideStaffHint;
@@ -320,7 +346,7 @@ var
   StaffList: string;
   ScreenPoint: TPoint;
 begin
-  if (ItemIndex < 0) or (ItemIndex >= cbb_ex.Items.Count) then
+  if (ItemIndex < 0) or (ItemIndex >= cbb_1.Items.Count) then
   begin
     HideStaffHint;
     Exit;
@@ -329,7 +355,7 @@ begin
   if (ItemIndex = FHintItemIndex) and FItemHint.Visible then
     Exit;
 
-  StaffID := PtrInt(cbb_ex.Items.Objects[ItemIndex]);
+  StaffID := PtrInt(cbb_1.Items.Objects[ItemIndex]);
   StaffList := '';
   if mds.Locate('ID', StaffID, []) then
     StaffList := mds.FieldByName('staff_list').AsString;
@@ -347,11 +373,11 @@ end;
 
 procedure TForm1.actFillCbbExecute(Sender: TObject);
 begin
-  cbb_ex.Items.Clear;
+  cbb_1.Items.Clear;
   mds.First;
   while not mds.EOF do
   begin
-    cbb_ex.Items.AddObject(
+    cbb_1.Items.AddObject(
       mds.FieldByName('staff_name').AsString,
       TObject(PtrInt(mds.FieldByName('ID').AsInteger))
     );
@@ -359,8 +385,56 @@ begin
   end;
 end;
 
-procedure TForm1.FormShow(Sender: TObject);
+procedure TForm1.actCbb_1_OpenedExecute(Sender: TObject);
 begin
+  HideStaffHint;
+  if not GetComboParts(cbb_1, FComboParts) or (FComboParts.List = 0) then
+    FComboParts := Default(TComboParts);
+end;
+
+procedure TForm1.actCbb_1_ClosedExecute(Sender: TObject);
+begin
+  HideStaffHint;
+  FComboParts := Default(TComboParts);
+end;
+
+procedure TForm1.FormShow(Sender: TObject);
+const
+  {$IFDEF MSWINDOWS}
+    LibName = 'sqlite3.dll';
+  {$ELSE}
+    {$IFDEF LINUX}
+      SystemSQLite3DefaultSimlinkLinuxDebian_x64 = '/usr/lib/x86_64-linux-gnu/libsqlite3.so.0';{debian, ubuntu}
+      SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64 = '/usr/lib64/libsqlite3.so.0';{Fedora(?) и OpenSuse}
+      SystemSQLite3DefaultSimlinkLinuxFedora_x64 = '/lib64/libsqlite3.so.0';{Fedora}
+    {$ELSE}
+      LibName = '/usr/lib/sqlite3/libtclsqlite3.dylib';{Cocoa}
+    {$ENDIF}
+  {$ENDIF}
+var
+  LibFullName: String = '';
+begin
+  {$IFDEF MSWINDOWS}
+    if FileExists(ExtractFilePath(Application.ExeName) + LibName) then
+      LibFullName := ExtractFilePath(Application.ExeName) + LibName;
+  {$ELSE}
+    {$IFDEF LINUX}
+      if FileExists(SystemSQLite3DefaultSimlinkLinuxDebian_x64) then
+        LibFullName := SystemSQLite3DefaultSimlinkLinuxDebian_x64
+        else if FileExists(SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64) then
+          LibFullName := SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64
+          else if FileExists(SystemSQLite3DefaultSimlinkLinuxFedora_x64) then
+            LibFullName := SystemSQLite3DefaultSimlinkLinuxFedora_x64;
+    {$ELSE}
+      if FileExists(LibName) then
+        LibFullName:= LibName;
+    {$ENDIF}
+  {$ENDIF}
+
+  if ((LibName = '') and oDlg.Execute)
+    then LibLoad.LibraryName := oDlg.FileName
+    else LibLoad.LibraryName := LibFullName;
+
   LibLoad.Enabled := True;
   SqliteConn.Connected := True;
   trans.Active := True;
@@ -379,7 +453,7 @@ begin
     qry.Next;
   end;
   actFillCbbExecute(Sender);
-  cbb_ex.ItemIndex := 1;
+  cbb_1.ItemIndex := 1;
 end;
 
 end.
