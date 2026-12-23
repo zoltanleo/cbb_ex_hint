@@ -5,8 +5,8 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms, Controls,
-  Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, Types;
+  Classes, SysUtils, Math, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms, Controls,
+  Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8, Types;
 
 type
   TStaffHintWindow = class(THintWindow)
@@ -14,7 +14,8 @@ type
     procedure WndProc(var Message: TLMessage); override;
   public
     constructor Create(AOwner: TComponent); override;
-    procedure ShowText(const AText: string; const ScreenPoint: TPoint);
+    procedure ShowText(const AText: string; const ScreenPoint: TPoint;
+      MinWidth: Integer);
     procedure HideText;
   end;
 
@@ -71,19 +72,40 @@ constructor TStaffHintWindow.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   AutoHide := False;
+  ParentColor := False;
+  Color := clInfoBk;
+  Font.Color := clInfoText;
 end;
 
 procedure TStaffHintWindow.ShowText(const AText: string;
-  const ScreenPoint: TPoint);
+  const ScreenPoint: TPoint; MinWidth: Integer);
 var
   HintBounds: TRect;
+  Lines: TStringList;
+  i: Integer;
+  MaxLineWidth: Integer;
+  HintWidth: Integer;
+  HintHeight: Integer;
+  LineHeight: Integer;
 begin
-  HintBounds := CalcHintRect(500, AText, nil);
-  Inc(HintBounds.Left, ScreenPoint.X + 16);
-  Inc(HintBounds.Right, ScreenPoint.X + 16);
-  Inc(HintBounds.Top, ScreenPoint.Y + 18);
-  Inc(HintBounds.Bottom, ScreenPoint.Y + 18);
-  ActivateHint(HintBounds, AText);
+  Lines := TStringList.Create;
+  try
+    Lines.Text := AText;
+    MaxLineWidth := 0;
+    for i := 0 to Lines.Count - 1 do
+      MaxLineWidth := Max(MaxLineWidth, Canvas.TextWidth(Lines[i]));
+
+    HintWidth := Max(MinWidth, MaxLineWidth + Canvas.TextWidth('WWWW'));
+    LineHeight := Canvas.TextHeight('W');
+    HintHeight := Lines.Count * LineHeight + LineHeight +
+      Canvas.TextHeight('WWW');
+
+    HintBounds := Rect(ScreenPoint.X + 16, ScreenPoint.Y + 18,
+      ScreenPoint.X + 16 + HintWidth, ScreenPoint.Y + 18 + HintHeight);
+    ActivateHint(HintBounds, AText);
+  finally
+    Lines.Free;
+  end;
 end;
 
 procedure TStaffHintWindow.HideText;
@@ -292,14 +314,14 @@ var
   LineStart: SizeInt;
   DelimiterPos: SizeInt;
 begin
-  StaffList := mds.FieldByName('staff_list').AsString;
+  StaffList := UTF8Trim(mds.FieldByName('staff_list').AsString);
   Result := mds.FieldByName('group_name').AsString + ':' + LineEnding;
 
   LineStart := 1;
   while True do
   begin
     DelimiterPos := Pos('~', Copy(StaffList, LineStart, Length(StaffList)));
-    if DelimiterPos = 0 then
+    if (DelimiterPos = 0) then
     begin
       Result := Result + Copy(StaffList, LineStart, Length(StaffList));
       Break;
@@ -330,8 +352,8 @@ begin
   StaffList := '';
   if mds.Locate('ID', StaffID, []) then
   begin
-    StaffList := mds.FieldByName('staff_list').AsString;
-    if StaffList <> '' then
+    StaffList := UTF8Trim(mds.FieldByName('staff_list').AsString);
+    if (StaffList <> '') then
       StaffList := GetFormatTextHint;
   end;
 
@@ -343,7 +365,7 @@ begin
 
   ScreenPoint := Mouse.CursorPos;
   FHintItemIndex := ItemIndex;
-  FItemHint.ShowText(StaffList, ScreenPoint);
+  FItemHint.ShowText(StaffList, ScreenPoint, cbb_1.Width);
 end;
 
 procedure TForm1.actFillCbbExecute(Sender: TObject);
