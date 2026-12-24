@@ -510,7 +510,7 @@ begin
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
-  {$IFDEF COCOA}
+  {$IFDEF DARWIN}
   SqliteConn.DatabaseName:= CleanAndExpandDirectory(ExtractFilePath(Application.ExeName) + '../../../') + 'cbb_ex.db';
   {$ELSE}
   SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
