@@ -534,7 +534,8 @@ begin
     Items.Clear;
     // GTK позиционирует список не ниже поля для editable combo.
     // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод.
-    Style := csOwnerDrawEditableFixed;
+    //Style := csOwnerDrawEditableFixed;
+    Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
     OnDropDown := @actCbb_1_OpenedExecute;
