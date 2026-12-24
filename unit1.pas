@@ -5,8 +5,9 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, Math, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms, Controls,
-  Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8, Types;
+  Classes, SysUtils, Math, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms,
+  Controls, Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8,
+  LazFileUtils, Types;
 
 type
   TStaffHintWindow = class(THintWindow)
@@ -503,18 +504,18 @@ const
   cnt = 4;
 var
   i: SizeInt = 0;
-  dbfn: String = '';
 begin
   FHintItemIndex := -1;
   FItemHint := TStaffHintWindow.Create(Self);
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
-  dbfn:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
+  {$IFDEF COCOA}
+  SqliteConn.DatabaseName:= CleanAndExpandDirectory(ExtractFilePath(Application.ExeName) + '../../../') + 'cbb_ex.db';
+  {$ELSE}
+  SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
+  {$ENDIF}
 
-  if not FileExists(dbfn) and oDlg.Execute
-    then SqliteConn.DatabaseName:= oDlg.FileName
-    else SqliteConn.DatabaseName:= dbfn;
 
   with mds do
   begin
