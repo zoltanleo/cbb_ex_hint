@@ -46,6 +46,8 @@ type
     procedure Cbb_1_MouseMove(Sender: TObject; Shift: TShiftState;
       X, Y: Integer);
     procedure Cbb_1_MouseLeave(Sender: TObject);
+    procedure Cbb_1_MouseWheel(Sender: TObject; Shift: TShiftState;
+      WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
     procedure Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
@@ -58,6 +60,7 @@ type
     FCbb1WasDroppedDownOnMouseDown: Boolean;
     procedure HideStaffHint;
     procedure ShowStaffHint(ItemIndex: Integer);
+    procedure RefreshCbb1HintAfterWheel(Data: PtrInt);
     function GetFormatTextHint: string;
   end;
 
@@ -534,14 +537,15 @@ begin
     Items.Clear;
     // GTK позиционирует список не ниже поля для editable combo.
     // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод.
-    //Style := csOwnerDrawEditableFixed;
-    Style := csOwnerDrawFixed;
+    Style := csOwnerDrawEditableFixed;
+    //Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
     OnDropDown := @actCbb_1_OpenedExecute;
     OnCloseUp := @actCbb_1_ClosedExecute;
     OnMouseMove := @Cbb_1_MouseMove;
     OnMouseLeave := @Cbb_1_MouseLeave;
+    OnMouseWheel := @Cbb_1_MouseWheel;
     OnDrawItem := @Cbb_1_DrawItem;
     OnMouseDown := @Cbb_1_MouseDown;
     OnMouseUp := @Cbb_1_MouseUp;
@@ -581,6 +585,25 @@ end;
 procedure TForm1.Cbb_1_MouseLeave(Sender: TObject);
 begin
   HideStaffHint;
+end;
+
+procedure TForm1.Cbb_1_MouseWheel(Sender: TObject; Shift: TShiftState;
+  WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+begin
+  // Keep the combo's native wheel handling. Read ItemIndex after it completes.
+  Handled := False;
+  Application.QueueAsyncCall(@RefreshCbb1HintAfterWheel, 0);
+end;
+
+procedure TForm1.RefreshCbb1HintAfterWheel(Data: PtrInt);
+begin
+  if cbb_1.ItemIndex < 0 then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  ShowStaffHint(cbb_1.ItemIndex);
 end;
 
 procedure TForm1.Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
