@@ -503,13 +503,18 @@ const
   cnt = 4;
 var
   i: SizeInt = 0;
+  dbfn: String = '';
 begin
   FHintItemIndex := -1;
   FItemHint := TStaffHintWindow.Create(Self);
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
-  SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
+  dbfn:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
+
+  if not FileExists(dbfn) and oDlg.Execute
+    then SqliteConn.DatabaseName:= oDlg.FileName
+    else SqliteConn.DatabaseName:= dbfn;
 
   with mds do
   begin
