@@ -10,11 +10,18 @@ uses
   LazFileUtils, Types;
 
 type
+
+  { TStaffHintWindow }
+
   TStaffHintWindow = class(THintWindow)
   private
     FGroupName: string;
     FMaxTextWidth: Integer;
     FHintItemIndex: Integer;
+    function GetHintBackgroundColor: TColor;
+    function GetHintFontColor: TColor;
+    procedure SetHintBackgroundColor(AValue: TColor);
+    procedure SetHintFontColor(AValue: TColor);
   protected
     procedure Paint; override;
     procedure WndProc(var Message: TLMessage); override;
@@ -26,6 +33,8 @@ type
       GroupName: string; ItemIndex: Integer = -1);
     procedure HideText;
     function GetFormatTextHint(const StaffList: string): string;
+    property HintBackgroundColor: TColor read GetHintBackgroundColor write SetHintBackgroundColor;
+    property HintFontColor: TColor read GetHintFontColor write SetHintFontColor;
     property GroupName: string read FGroupName write FGroupName;
     property MaxTextWidth: Integer read FMaxTextWidth write FMaxTextWidth;
     property HintItemIndex: Integer read FHintItemIndex;
@@ -70,6 +79,8 @@ type
     procedure HideStaffHint;
     procedure UpdateStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
     procedure RefreshCbb1HintAfterWheel(Data: PtrInt);
+  public
+    property ItemHint: TStaffHintWindow read FItemHint write FItemHint;
   end;
 
 var
@@ -89,6 +100,26 @@ begin
   ParentColor := False;
   Color := clInfoBk;
   Font.Color := clInfoText;
+end;
+
+function TStaffHintWindow.GetHintFontColor: TColor;
+begin
+  Result := Font.Color;
+end;
+
+function TStaffHintWindow.GetHintBackgroundColor: TColor;
+begin
+  Result := Color;
+end;
+
+procedure TStaffHintWindow.SetHintBackgroundColor(AValue: TColor);
+begin
+  Color := AValue;
+end;
+
+procedure TStaffHintWindow.SetHintFontColor(AValue: TColor);
+begin
+  Font.Color := AValue;
 end;
 
 procedure TStaffHintWindow.ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
@@ -560,6 +591,8 @@ var
   i: SizeInt = 0;
 begin
   FItemHint := TStaffHintWindow.Create(Self);
+  ItemHint.HintFontColor := clRed;
+  ItemHint.HintBackgroundColor := clMoneyGreen;
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
