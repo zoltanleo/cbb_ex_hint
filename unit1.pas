@@ -14,6 +14,7 @@ type
   private
     FGroupName: string;
     FMaxTextWidth: Integer;
+    FHintItemIndex: Integer;
   protected
     procedure Paint; override;
     procedure WndProc(var Message: TLMessage); override;
@@ -21,10 +22,13 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure ShowText(const AText: string; const ScreenPoint: TPoint;
       MinWidth: Integer);
+    procedure ShowStaffHint(Sender: TComboBox; const StaffList,
+      GroupName: string; ItemIndex: Integer = -1);
     procedure HideText;
     function GetFormatTextHint(const StaffList: string): string;
     property GroupName: string read FGroupName write FGroupName;
     property MaxTextWidth: Integer read FMaxTextWidth write FMaxTextWidth;
+    property HintItemIndex: Integer read FHintItemIndex;
   end;
 
   { TForm1 }
@@ -62,10 +66,9 @@ type
       Shift: TShiftState; X, Y: Integer);
   private
     FItemHint: TStaffHintWindow;
-    FHintItemIndex: Integer;
     FCbb1WasDroppedDownOnMouseDown: Boolean;
     procedure HideStaffHint;
-    procedure ShowStaffHint(ItemIndex: Integer);
+    procedure UpdateStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
     procedure RefreshCbb1HintAfterWheel(Data: PtrInt);
   end;
 
@@ -81,6 +84,7 @@ implementation
 constructor TStaffHintWindow.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  FHintItemIndex := -1;
   AutoHide := False;
   ParentColor := False;
   Color := clInfoBk;
@@ -494,7 +498,49 @@ end;
 
 procedure TStaffHintWindow.HideText;
 begin
+  FHintItemIndex := -1;
   if Visible then Hide;
+end;
+
+procedure TStaffHintWindow.ShowStaffHint(Sender: TComboBox;
+  const StaffList, GroupName: string; ItemIndex: Integer);
+var
+  ResolvedItemIndex: Integer;
+  FormattedStaffList: string;
+  ScreenPoint: TPoint;
+begin
+  if Sender = nil then
+  begin
+    HideText;
+    Exit;
+  end;
+
+  ResolvedItemIndex := ItemIndex;
+  if ResolvedItemIndex < 0 then
+    ResolvedItemIndex := Sender.ItemIndex;
+
+  if (ResolvedItemIndex < 0) or (ResolvedItemIndex >= Sender.Items.Count) then
+  begin
+    HideText;
+    Exit;
+  end;
+
+  if UTF8Trim(StaffList) = '' then
+  begin
+    HideText;
+    Exit;
+  end;
+
+  if (ResolvedItemIndex = FHintItemIndex) and Visible then
+    Exit;
+
+  Self.GroupName := GroupName;
+  MaxTextWidth := Sender.Width;
+  FormattedStaffList := GetFormatTextHint(UTF8Trim(StaffList));
+
+  ScreenPoint := Mouse.CursorPos;
+  FHintItemIndex := ResolvedItemIndex;
+  ShowText(FormattedStaffList, ScreenPoint, Sender.Width);
 end;
 
 procedure TStaffHintWindow.WndProc(var Message: TLMessage);
@@ -513,7 +559,6 @@ const
 var
   i: SizeInt = 0;
 begin
-  FHintItemIndex := -1;
   FItemHint := TStaffHintWindow.Create(Self);
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
@@ -584,7 +629,7 @@ begin
     HideStaffHint;
     Exit;
   end;
-  ShowStaffHint(cbb_1.ItemIndex);
+  UpdateStaffHint(TComboBox(Sender));
 end;
 
 procedure TForm1.Cbb_1_MouseLeave(Sender: TObject);
@@ -608,7 +653,7 @@ begin
     Exit;
   end;
 
-  ShowStaffHint(cbb_1.ItemIndex);
+  UpdateStaffHint(cbb_1);
 end;
 
 procedure TForm1.Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
@@ -669,8 +714,8 @@ begin
   if IsDropListItem then
   begin
     if IsHighlighted then
-      ShowStaffHint(Index)
-    else if Index = FHintItemIndex then
+      UpdateStaffHint(TComboBox(Control), Index)
+    else if Assigned(FItemHint) and (Index = FItemHint.HintItemIndex) then
       HideStaffHint;
   end;
 end;
@@ -713,7 +758,6 @@ end;
 
 procedure TForm1.HideStaffHint;
 begin
-  FHintItemIndex := -1;
   if Assigned(FItemHint) then
     FItemHint.HideText;
 end;
@@ -822,43 +866,37 @@ begin
   Result := Result + LineEnding;
 end;
 
-procedure TForm1.ShowStaffHint(ItemIndex: Integer);
+procedure TForm1.UpdateStaffHint(Sender: TComboBox; ItemIndex: Integer);
 var
   StaffID: PtrInt;
   StaffList: string;
-  ScreenPoint: TPoint;
+  GroupName: string;
 begin
-  if (ItemIndex < 0) or (ItemIndex >= cbb_1.Items.Count) then
+  if Sender = nil then
   begin
     HideStaffHint;
     Exit;
   end;
 
-  if (ItemIndex = FHintItemIndex) and FItemHint.Visible then
-    Exit;
+  if ItemIndex < 0 then
+    ItemIndex := Sender.ItemIndex;
 
-  StaffID := PtrInt(cbb_1.Items.Objects[ItemIndex]);
+  if (ItemIndex < 0) or (ItemIndex >= Sender.Items.Count) then
+  begin
+    HideStaffHint;
+    Exit;
+  end;
+
+  StaffID := PtrInt(Sender.Items.Objects[ItemIndex]);
   StaffList := '';
+  GroupName := '';
   if mds.Locate('ID', StaffID, []) then
   begin
     StaffList := UTF8Trim(mds.FieldByName('staff_list').AsString);
-    if (StaffList <> '') then
-    begin
-      FItemHint.GroupName := mds.FieldByName('group_name').AsString;
-      FItemHint.MaxTextWidth := cbb_1.Width;
-      StaffList := FItemHint.GetFormatTextHint(StaffList);
-    end;
+    GroupName := mds.FieldByName('group_name').AsString;
   end;
 
-  if StaffList = '' then
-  begin
-    HideStaffHint;
-    Exit;
-  end;
-
-  ScreenPoint := Mouse.CursorPos;
-  FHintItemIndex := ItemIndex;
-  FItemHint.ShowText(StaffList, ScreenPoint, cbb_1.Width);
+  FItemHint.ShowStaffHint(Sender, StaffList, GroupName, ItemIndex);
 end;
 
 procedure TForm1.actFillCbbExecute(Sender: TObject);
