@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Math, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms,
   Controls, Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8,
-  LazFileUtils, Types;
+  LazFileUtils, LazLoggerBase, LazLogger, Types;
 
 type
 
@@ -78,10 +78,20 @@ type
 
 var
   Form1: TForm1;
+  LogDir: String = '';
 
 implementation
 
 {$R *.lfm}
+
+// запись в лог с временной меткой
+procedure Log(aCustomMsg: String = 'not specified');
+begin
+  DebugLn('========' +
+    FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now) + '========' + LineEnding +
+    aCustomMsg + LineEnding
+    );
+end;
 
 { TStaffHintWindow }
 
@@ -583,8 +593,11 @@ var
   i: SizeInt = 0;
 begin
   ItemHint := TStaffHintWindow.Create(Self);
-  //ItemHint.HintFontColor := clRed;
-  //ItemHint.HintBackgroundColor := clMoneyGreen;
+  {1}
+  FCbbWasDroppedDownOnMouseDown := False;
+  //Log('TForm1.FormCreate: инициализация CbbWasDroppedDownOnMouseDown {1}' + LineEnding +
+  //    Format('CbbWasDroppedDownOnMouseDown = %s', [BoolToStr(CbbWasDroppedDownOnMouseDown,True)]));
+
 
   qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
 
@@ -706,7 +719,7 @@ begin
   if not FCbbWasDroppedDownOnMouseDown and not cbb.DroppedDown then
     cbb.DroppedDown := True;
 
-  FCbbWasDroppedDownOnMouseDown := False
+  FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown;
 end;
 
 procedure TForm1.HintedCbbDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
@@ -772,7 +785,8 @@ begin
 
   cbb := TComboBox(Sender);
 
-  if (Button = mbLeft) then FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown
+  if (Button = mbLeft) then
+    FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown;
 end;
 
 procedure TForm1.Cbb_2_DrawItem(Control: TWinControl; Index: Integer;
@@ -820,53 +834,47 @@ var
   DelimiterPos: SizeInt;
   StaffLine: string;
 
-  procedure AppendWrappedText(const AText, FirstPrefix,
-    ContinuationPrefix, OpenTag, CloseTag: string);
+  procedure AppendWrappedText(const AText, FirstPrefix, ContinuationPrefix, OpenTag, CloseTag: string);
   var
-    Remaining: string;
-    Chunk: string;
-    CurrentPrefix: string;
-    AvailableWidth: Integer;
-    CharCount: Integer;
-    FitCount: Integer;
-    BreakAt: Integer;
-    i: Integer;
+    Remaining: string = '';
+    Chunk: string = '';
+    CurrentPrefix: string = '';
+    AvailableWidth: SizeInt = 0;
+    CharCount: SizeInt = 0;
+    FitCount: SizeInt = 0;
+    BreakAt: SizeInt = 0;
+    i: SizeInt = 0;
   begin
     Remaining := AText;
     CurrentPrefix := FirstPrefix;
 
-    if Remaining = '' then
+    if (Remaining = '') then
     begin
       Result := Result + CurrentPrefix + LineEnding;
       Exit;
     end;
 
-    while Remaining <> '' do
+    while (Remaining <> '') do
     begin
       AvailableWidth := AvailableTextWidth - Canvas.TextWidth(CurrentPrefix);
-      if AvailableWidth < 1 then
-        AvailableWidth := 1;
+      if (AvailableWidth < 1) then AvailableWidth := 1;
 
       CharCount := UTF8Length(Remaining);
       FitCount := 0;
       for i := 1 to CharCount do
       begin
-        if Canvas.TextWidth(UTF8Copy(Remaining, 1, i)) > AvailableWidth then
-          Break;
+        if (Canvas.TextWidth(UTF8Copy(Remaining, 1, i)) > AvailableWidth) then Break;
         FitCount := i;
       end;
-      if FitCount = 0 then
-        FitCount := 1;
+      if (FitCount = 0) then FitCount := 1;
 
       // When possible, wrap at a space so words stay intact.
-      if FitCount < CharCount then
+      if (FitCount < CharCount) then
       begin
         BreakAt := 0;
         for i := 1 to FitCount do
-          if UTF8Copy(Remaining, i, 1) = ' ' then
-            BreakAt := i;
-        if BreakAt > 1 then
-          FitCount := BreakAt - 1;
+          if (UTF8Copy(Remaining, i, 1) = ' ') then BreakAt := i;
+        if (BreakAt > 1) then FitCount := (BreakAt - 1);
       end;
 
       Chunk := UTF8Copy(Remaining, 1, FitCount);
@@ -879,12 +887,11 @@ var
 begin
   Indent := '';
   IndentWidth := Canvas.TextWidth('WW');
-  while Canvas.TextWidth(Indent) < IndentWidth do
+  while (Canvas.TextWidth(Indent) < IndentWidth) do
     Indent := Indent + ' ';
 
   AvailableTextWidth := MaxTextWidth - Canvas.TextWidth('WW');
-  if AvailableTextWidth < 1 then
-    AvailableTextWidth := 1;
+  if (AvailableTextWidth < 1) then AvailableTextWidth := 1;
 
   Result := '';
   AppendWrappedText(GroupName + ':', Indent, Indent,
@@ -898,14 +905,14 @@ begin
     if (DelimiterPos = 0) then
     begin
       StaffLine := Copy(StaffList, LineStart, Length(StaffList));
-      if UTF8Trim(StaffLine) <> '' then
+      if (UTF8Trim(StaffLine) <> '') then
         AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ', '<i>', '</i>');
       Break;
     end;
 
     Inc(DelimiterPos, LineStart - 1);
     StaffLine := Copy(StaffList, LineStart, DelimiterPos - LineStart);
-    if UTF8Trim(StaffLine) <> '' then
+    if (UTF8Trim(StaffLine) <> '') then
       AppendWrappedText(StaffLine, Indent + '- ', Indent + '  ', '<i>', '</i>');
     LineStart := DelimiterPos + 1;
   end;
@@ -1024,4 +1031,18 @@ begin
   cbb_1.ItemIndex := 1;
 end;
 
+  //initialization
+  //  {$IFDEF DARWIN}
+  //    LogDir:= GetUserDir + 'Library/Logs/';
+  //    if ForceDirectoriesUTF8(LogDir) then
+  //      DebugLogger.LogName := LogDir + ExtractFileNameOnly(Application.ExeName) + '.log';
+  //  {$ELSE}
+  //    DebugLogger.LogName := ExtractFileNameOnly(Application.ExeName) + '.log';
+  //  {$ENDIF}
+  //
+  //  if (DebugLogger.LogName <> '') then
+  //  begin
+  //    if FileExistsUTF8(DebugLogger.LogName) and not DeleteFileUTF8(DebugLogger.LogName) then
+  //      raise Exception.CreateFmt('Не удалось удалить старый лог: %s', [DebugLogger.LogName]);
+  //  end;
 end.
