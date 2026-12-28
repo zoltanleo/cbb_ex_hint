@@ -11,6 +11,9 @@ uses
 
 type
   TStaffHintWindow = class(THintWindow)
+  private
+    FGroupName: string;
+    FMaxTextWidth: Integer;
   protected
     procedure Paint; override;
     procedure WndProc(var Message: TLMessage); override;
@@ -19,6 +22,9 @@ type
     procedure ShowText(const AText: string; const ScreenPoint: TPoint;
       MinWidth: Integer);
     procedure HideText;
+    function GetFormatTextHint(const StaffList: string): string;
+    property GroupName: string read FGroupName write FGroupName;
+    property MaxTextWidth: Integer read FMaxTextWidth write FMaxTextWidth;
   end;
 
   { TForm1 }
@@ -61,7 +67,6 @@ type
     procedure HideStaffHint;
     procedure ShowStaffHint(ItemIndex: Integer);
     procedure RefreshCbb1HintAfterWheel(Data: PtrInt);
-    function GetFormatTextHint: string;
   end;
 
 var
@@ -713,12 +718,11 @@ begin
     FItemHint.HideText;
 end;
 
-function TForm1.GetFormatTextHint: string;
+function TStaffHintWindow.GetFormatTextHint(const StaffList: string): string;
 var
-  StaffList: string;
   Indent: string;
   IndentWidth: Integer;
-  MaxTextWidth: Integer;
+  AvailableTextWidth: Integer;
   LineStart: SizeInt;
   DelimiterPos: SizeInt;
   StaffLine: string;
@@ -746,7 +750,7 @@ var
 
     while Remaining <> '' do
     begin
-      AvailableWidth := MaxTextWidth - FItemHint.Canvas.TextWidth(CurrentPrefix);
+      AvailableWidth := AvailableTextWidth - Canvas.TextWidth(CurrentPrefix);
       if AvailableWidth < 1 then
         AvailableWidth := 1;
 
@@ -754,7 +758,7 @@ var
       FitCount := 0;
       for i := 1 to CharCount do
       begin
-        if FItemHint.Canvas.TextWidth(UTF8Copy(Remaining, 1, i)) > AvailableWidth then
+        if Canvas.TextWidth(UTF8Copy(Remaining, 1, i)) > AvailableWidth then
           Break;
         FitCount := i;
       end;
@@ -780,19 +784,17 @@ var
     end;
   end;
 begin
-  StaffList := mds.FieldByName('staff_list').AsString;
-
   Indent := '';
-  IndentWidth := FItemHint.Canvas.TextWidth('WW');
-  while FItemHint.Canvas.TextWidth(Indent) < IndentWidth do
+  IndentWidth := Canvas.TextWidth('WW');
+  while Canvas.TextWidth(Indent) < IndentWidth do
     Indent := Indent + ' ';
 
-  MaxTextWidth := cbb_1.Width - FItemHint.Canvas.TextWidth('WW');
-  if MaxTextWidth < 1 then
-    MaxTextWidth := 1;
+  AvailableTextWidth := MaxTextWidth - Canvas.TextWidth('WW');
+  if AvailableTextWidth < 1 then
+    AvailableTextWidth := 1;
 
   Result := '';
-  AppendWrappedText(mds.FieldByName('group_name').AsString + ':', Indent, Indent,
+  AppendWrappedText(GroupName + ':', Indent, Indent,
     '<b><u>', '</u></b>');
   Result := Result + LineEnding;
 
@@ -841,7 +843,11 @@ begin
   begin
     StaffList := UTF8Trim(mds.FieldByName('staff_list').AsString);
     if (StaffList <> '') then
-      StaffList := GetFormatTextHint;
+    begin
+      FItemHint.GroupName := mds.FieldByName('group_name').AsString;
+      FItemHint.MaxTextWidth := cbb_1.Width;
+      StaffList := FItemHint.GetFormatTextHint(StaffList);
+    end;
   end;
 
   if StaffList = '' then
