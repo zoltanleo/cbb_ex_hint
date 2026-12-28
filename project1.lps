@@ -7,7 +7,7 @@
     <Units>
       <Unit>
         <Filename Value="project1.lpr"/>
-        <UsageCount Value="62"/>
+        <UsageCount Value="63"/>
         <EditorIndex Value="-1"/>
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
@@ -17,11 +17,11 @@
         <Filename Value="unit1.pas"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
-        <UsageCount Value="62"/>
+        <UsageCount Value="63"/>
         <IsVisibleTab Value="True"/>
-        <TopLine Value="873"/>
-        <CursorPos X="36" Y="894"/>
-        <FoldState Value=" T3jB085111141121 pu4u50E211 PibiK0d"/>
+        <TopLine Value="51"/>
+        <CursorPos X="112" Y="74"/>
+        <FoldState Value=" T3jI083113141112 pqSuM0F]E PjLkQ0p"/>
         <Bookmarks Count="4">
           <Item0 X="11" Y="630" Left="1" Top="613" ID="1"/>
           <Item1 X="22" Y="980" Left="1" Top="955" ID="2"/>
@@ -48,7 +48,7 @@
         <Filename Value="D:\portable\lazarus\laz_trunk\lazarus\lcl\stdctrls.pp"/>
         <UnitName Value="StdCtrls"/>
         <Loaded Value="True"/>
-        <UsageCount Value="17"/>
+        <UsageCount Value="18"/>
         <EditorIndex Value="2"/>
         <TopLine Value="504"/>
         <CursorPos X="14" Y="518"/>
@@ -56,33 +56,13 @@
       <Unit>
         <Filename Value="D:\portable\lazarus\laz_trunk\fpcsrc\rtl\objpas\sysutils\disk.inc"/>
         <Loaded Value="True"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="12"/>
         <EditorIndex Value="1"/>
         <TopLine Value="87"/>
         <CursorPos X="3" Y="109"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="73" Column="19" TopLine="49"/>
-      </Position>
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="767" Column="30" TopLine="766"/>
-      </Position>
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="71" Column="29" TopLine="57"/>
-      </Position>
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="775" Column="13" TopLine="752"/>
-      </Position>
-      <Position>
-        <Filename Value="unit1.pas"/>
-        <Caret Line="777" TopLine="752"/>
-      </Position>
       <Position>
         <Filename Value="unit1.pas"/>
         <Caret Line="776" TopLine="752"/>
@@ -182,6 +162,26 @@
       <Position>
         <Filename Value="unit1.pas"/>
         <Caret Line="726" Column="72" TopLine="698"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="31" Column="24" TopLine="27"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="62" Column="16" TopLine="58"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="600" Column="7" TopLine="569"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="70" Column="34" TopLine="16"/>
+      </Position>
+      <Position>
+        <Filename Value="unit1.pas"/>
+        <Caret Line="1110" Column="43" TopLine="1095"/>
       </Position>
     </JumpHistory>
     <RunParams>
