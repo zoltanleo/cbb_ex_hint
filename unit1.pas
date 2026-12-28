@@ -61,20 +61,19 @@ type
     procedure actFillCbbExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
-    procedure Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
-    procedure Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
-      Shift: TShiftState; X, Y: Integer);
-    procedure Cbb_1_MouseUp(Sender: TObject; Button: TMouseButton;
-      Shift: TShiftState; X, Y: Integer);
   private
-    FCbb1WasDroppedDownOnMouseDown: Boolean;
+    FCbbWasDroppedDownOnMouseDown: Boolean;//был ли открыт выпадающий список при нажатии ЛКМ
     procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
     procedure RefreshHintedHintAfterWheel(Data: PtrInt);
     procedure HintedCbbMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
     procedure HintedCbbMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+    procedure HintedCbbMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure HintedCbbDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+    procedure HintedCbbMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
   public
     ItemHint: TStaffHintWindow;
+    property CbbWasDroppedDownOnMouseDown: Boolean read FCbbWasDroppedDownOnMouseDown;
   end;
 
 var
@@ -122,40 +121,39 @@ type
   TMarkupTagStack = array of TMarkupTag;
 var
   HintBounds: TRect;
-  Lines: TStringList;
-  i: Integer;
-  MaxLineWidth: Integer;
-  HintWidth: Integer;
-  HintHeight: Integer;
-  LineCount: Integer;
+  Lines: TStringList = nil;
+  i: SizeInt = 0;
+  MaxLineWidth: SizeInt = 0;
+  HintWidth: SizeInt = 0;
+  HintHeight: SizeInt = 0;
+  LineCount: SizeInt = 0;
 
-  function GetMarkupTag(const ATagText: string;
-    out ATagKind: TMarkupTag; out AIsClosingTag: Boolean): Boolean;
+  function GetMarkupTag(const ATagText: string; out ATagKind: TMarkupTag; out AIsClosingTag: Boolean): Boolean;
   var
-    NormalizedTag: string;
+    NormalizedTag: string = '';
   begin
     NormalizedTag := LowerCase(ATagText);
     AIsClosingTag := False;
 
-    if (NormalizedTag = '<b>') or (NormalizedTag = '</b>') then
+    if ((NormalizedTag = '<b>') or (NormalizedTag = '</b>')) then
     begin
       ATagKind := mtBold;
       AIsClosingTag := NormalizedTag = '</b>';
       Exit(True);
     end;
-    if (NormalizedTag = '<i>') or (NormalizedTag = '</i>') then
+    if ((NormalizedTag = '<i>') or (NormalizedTag = '</i>')) then
     begin
       ATagKind := mtItalic;
       AIsClosingTag := NormalizedTag = '</i>';
       Exit(True);
     end;
-    if (NormalizedTag = '<u>') or (NormalizedTag = '</u>') then
+    if ((NormalizedTag = '<u>') or (NormalizedTag = '</u>')) then
     begin
       ATagKind := mtUnderline;
       AIsClosingTag := NormalizedTag = '</u>';
       Exit(True);
     end;
-    if (NormalizedTag = '<s>') or (NormalizedTag = '</s>') then
+    if ((NormalizedTag = '<s>') or (NormalizedTag = '</s>')) then
     begin
       ATagKind := mtStrikeOut;
       AIsClosingTag := NormalizedTag = '</s>';
@@ -167,36 +165,31 @@ var
 
   function MeasureLineWidth(const ALine: string): Integer;
   var
-    TextRun: string;
-    TagText: string;
+    TextRun: string = '';
+    TagText: string = '';
     TagStack: TMarkupTagStack;
     TagKind: TMarkupTag;
     IsClosingTag: Boolean;
-    TagEnd: Integer;
-    StackCount: Integer;
-    BoldCount: Integer;
-    ItalicCount: Integer;
-    UnderlineCount: Integer;
-    StrikeOutCount: Integer;
-    TextIndex: Integer;
-    LineWidth: Integer;
+    TagEnd: SizeInt = 0;
+    StackCount: SizeInt = 0;
+    BoldCount: SizeInt = 0;
+    ItalicCount: SizeInt = 0;
+    UnderlineCount: SizeInt = 0;
+    StrikeOutCount: SizeInt = 0;
+    TextIndex: SizeInt = 0;
+    LineWidth: SizeInt = 0;
     BaseFontStyle: TFontStyles;
     CurrentFontStyle: TFontStyles;
 
     procedure MeasureRun;
     begin
-      if TextRun = '' then
-        Exit;
+      if (TextRun = '') then Exit;
 
       CurrentFontStyle := BaseFontStyle;
-      if BoldCount > 0 then
-        Include(CurrentFontStyle, fsBold);
-      if ItalicCount > 0 then
-        Include(CurrentFontStyle, fsItalic);
-      if UnderlineCount > 0 then
-        Include(CurrentFontStyle, fsUnderline);
-      if StrikeOutCount > 0 then
-        Include(CurrentFontStyle, fsStrikeOut);
+      if (BoldCount > 0) then Include(CurrentFontStyle, fsBold);
+      if (ItalicCount > 0) then Include(CurrentFontStyle, fsItalic);
+      if (UnderlineCount > 0) then Include(CurrentFontStyle, fsUnderline);
+      if (StrikeOutCount > 0) then Include(CurrentFontStyle, fsStrikeOut);
 
       Canvas.Font.Style := CurrentFontStyle;
       Inc(LineWidth, Canvas.TextWidth(TextRun));
@@ -215,19 +208,18 @@ var
     BaseFontStyle := Font.Style;
 
     TextIndex := 1;
-    while TextIndex <= Length(ALine) do
+    while (TextIndex <= Length(ALine)) do
     begin
-      if ALine[TextIndex] = '<' then
+      if (ALine[TextIndex] = '<') then
       begin
         TagEnd := TextIndex + 1;
-        while TagEnd <= Length(ALine) do
+        while (TagEnd <= Length(ALine)) do
         begin
-          if ALine[TagEnd] = '>' then
-            Break;
+          if (ALine[TagEnd] = '>') then Break;
           Inc(TagEnd);
         end;
 
-        if TagEnd <= Length(ALine) then
+        if (TagEnd <= Length(ALine)) then
         begin
           TagText := Copy(ALine, TextIndex, TagEnd - TextIndex + 1);
           if GetMarkupTag(TagText, TagKind, IsClosingTag) then
@@ -285,15 +277,17 @@ begin
     Lines.Text := AText;
     Canvas.Font.Assign(Font);
     MaxLineWidth := 0;
-    for i := 0 to Lines.Count - 1 do
+
+    for i := 0 to Pred(Lines.Count) do
       MaxLineWidth := Max(MaxLineWidth, MeasureLineWidth(Lines[i]));
 
     // Text is drawn four pixels from each side of the hint window.
     HintWidth := Max(MinWidth, MaxLineWidth + 8);
     LineCount := 1;
+
     for i := 1 to Length(AText) do
-      if AText[i] = #10 then
-        Inc(LineCount);
+      if AText[i] = #10 then Inc(LineCount);
+
     HintHeight := LineCount * Canvas.TextHeight('W') + 8;
 
     HintBounds := Rect(ScreenPoint.X + 16, ScreenPoint.Y + 18,
@@ -535,8 +529,8 @@ end;
 procedure TStaffHintWindow.UpdateStaffHint(Sender: TComboBox;
   const StaffList, GroupName: string; ItemIndex: Integer);
 var
-  ResolvedItemIndex: Integer;
-  FormattedStaffList: string;
+  ResolvedItemIndex: SizeInt = 0;
+  FormattedStaffList: string = '';
   ScreenPoint: TPoint;
 begin
   if not Assigned(Sender) then
@@ -627,9 +621,9 @@ begin
     OnMouseMove := @HintedCbbMouseMove;
     OnMouseLeave := @ItemHint.HideStaffHint;
     OnMouseWheel := @HintedCbbMouseWheel;
-    OnDrawItem := @Cbb_1_DrawItem;
-    OnMouseDown := @Cbb_1_MouseDown;
-    OnMouseUp := @Cbb_1_MouseUp;
+    OnDrawItem := @HintedCbbDrawItem;
+    OnMouseDown := @HintedCbbMouseDown;
+    OnMouseUp := @HintedCbbMouseUp;
   end;
 
   with cbb_2 do
@@ -699,67 +693,86 @@ begin
   Application.QueueAsyncCall(@RefreshHintedHintAfterWheel, PtrInt(cbb));
 end;
 
-procedure TForm1.Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
-begin
-  if Button = mbLeft then
-    FCbb1WasDroppedDownOnMouseDown := cbb_1.DroppedDown;
-end;
-
-procedure TForm1.Cbb_1_MouseUp(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
-begin
-  if Button <> mbLeft then
-    Exit;
-
-  if not FCbb1WasDroppedDownOnMouseDown and not cbb_1.DroppedDown then
-    cbb_1.DroppedDown := True;
-
-  FCbb1WasDroppedDownOnMouseDown := False;
-end;
-
-procedure TForm1.Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+procedure TForm1.HintedCbbMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  C: TCanvas;
-  ItemText: string;
-  TextY: SizeInt;
-  IsDropListItem: Boolean;
-  IsHighlighted: Boolean;
+  cbb: TComboBox = nil;
 begin
-  if (Index < 0) or (Index >= cbb_1.Items.Count) then
-    Exit;
+  if not (Sender is TComboBox) then Exit;
 
-  C := cbb_1.Canvas;
-  ItemText := cbb_1.Items[Index];
-  C.Font.Assign(cbb_1.Font);
+  cbb := TComboBox(Sender);
+
+  if (Button <> mbLeft) then Exit;
+
+  if not FCbbWasDroppedDownOnMouseDown and not cbb.DroppedDown then
+    cbb.DroppedDown := True;
+
+  FCbbWasDroppedDownOnMouseDown := False
+end;
+
+procedure TForm1.HintedCbbDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+var
+  Cbb: TComboBox = nil;
+  Canv: TCanvas;
+  ItemText: string = '';
+  TextY: SizeInt = 0;
+  IsDropListItem: Boolean = False;
+  IsHighlighted: Boolean = False;
+begin
+  if not (Control is TComboBox) then Exit;
+  Cbb := TComboBox(Control);
+
+  if ((Index < 0) or (Index >= Cbb.Items.Count)) then Exit;
+
+  Canv := Cbb.Canvas;
+  ItemText := Cbb.Items[Index];
+  Canv.Font.Assign(Cbb.Font);
 
   // Отделяем строку выпадающего списка от поля выбранного значения.
-  IsDropListItem := cbb_1.DroppedDown and not (odComboBoxEdit in State);
+  IsDropListItem := Cbb.DroppedDown and not (odComboBoxEdit in State);
   IsHighlighted := IsDropListItem and (odSelected in State);
 
   // Свернутый ComboBox и обычные строки получают обычные цвета.
-  C.Brush.Color := cbb_1.Color;
-  C.Font.Color := cbb_1.Font.Color;
+  Canv.Brush.Color := Cbb.Color;
+  Canv.Font.Color := Cbb.Font.Color;
 
   // В раскрытом списке выделяем текущую подсвеченную строку.
   if IsHighlighted then
   begin
-    C.Brush.Color := clHighlight;
-    C.Font.Color := clHighlightText;
+    Canv.Brush.Color := clHighlight;
+    Canv.Font.Color := clHighlightText;
   end;
 
-  C.FillRect(ARect);
-  TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - C.TextHeight(ItemText)) div 2;
-  C.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
+  Canv.FillRect(ARect);
+  TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - Canv.TextHeight(ItemText)) div 2;
+  Canv.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 
   // Показываем подсказку для подсвеченной строки выпадающего списка.
   if IsDropListItem then
   begin
     if IsHighlighted then
-      RefreshStaffHint(TComboBox(Control), Index)
-    else if Assigned(ItemHint) and (Index = ItemHint.HintItemIndex) then
-      ItemHint.HideText;
+    begin
+      // Не перечитываем данные при повторной отрисовке той же строки.
+      if Assigned(ItemHint) then
+        if (not ItemHint.Visible or (ItemHint.HintItemIndex <> Index)) then
+          RefreshStaffHint(Cbb, Index);
+    end
+    else if Assigned(ItemHint) then
+    begin
+      if (Index = ItemHint.HintItemIndex) then
+        ItemHint.HideText;
+    end;
   end;
+end;
+
+procedure TForm1.HintedCbbMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  cbb: TComboBox = nil;
+begin
+  if not (Sender is TComboBox) then Exit;
+
+  cbb := TComboBox(Sender);
+
+  if (Button = mbLeft) then FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown
 end;
 
 procedure TForm1.Cbb_2_DrawItem(Control: TWinControl; Index: Integer;
