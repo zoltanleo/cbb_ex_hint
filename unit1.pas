@@ -27,11 +27,10 @@ type
     procedure WndProc(var Message: TLMessage); override;
   public
     constructor Create(AOwner: TComponent); override;
-    procedure ShowText(const AText: string; const ScreenPoint: TPoint;
-      MinWidth: Integer);
-    procedure ShowStaffHint(Sender: TComboBox; const StaffList,
-      GroupName: string; ItemIndex: Integer = -1);
+    procedure ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
+    procedure ShowStaffHint(Sender: TComboBox; const StaffList, GroupName: string; ItemIndex: Integer = -1);
     procedure HideText;
+    procedure HideStaffHint(Sender: TObject);
     function GetFormatTextHint(const StaffList: string): string;
     property HintBackgroundColor: TColor read GetHintBackgroundColor write SetHintBackgroundColor;
     property HintFontColor: TColor read GetHintFontColor write SetHintFontColor;
@@ -533,6 +532,11 @@ begin
   if Visible then Hide;
 end;
 
+procedure TStaffHintWindow.HideStaffHint(Sender: TObject);
+begin
+  HideText;
+end;
+
 procedure TStaffHintWindow.ShowStaffHint(Sender: TComboBox;
   const StaffList, GroupName: string; ItemIndex: Integer);
 var
@@ -624,8 +628,8 @@ begin
     //Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
-    OnDropDown := @actCbb_1_OpenedExecute;
-    OnCloseUp := @actCbb_1_ClosedExecute;
+    OnDropDown := @FItemHint.HideStaffHint;
+    OnCloseUp := @FItemHint.HideStaffHint;
     OnMouseMove := @Cbb_1_MouseMove;
     OnMouseLeave := @Cbb_1_MouseLeave;
     OnMouseWheel := @Cbb_1_MouseWheel;
