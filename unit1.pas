@@ -15,9 +15,21 @@ type
 
   TStaffHintWindow = class(THintWindow)
   private
-    FGroupName: string;
-    FMaxTextWidth: Integer;
-    FHintItemIndex: Integer;
+    FGroupName: string; // Название группы, которое выводится в заголовке подсказки(Group name displayed in the hint heading)
+    FMaxTextWidth: Integer; // Максимальная ширина текста, используемая при переносе строк(Maximum text width used when wrapping lines)
+    FHintItemIndex: Integer; // Индекс пункта, чья подсказка сейчас показана; -1 означает, что активного пункта нет(Index of the item whose hint is shown; -1 means no active item)
+    FHintTimer: TTimer; // Таймер задержки показа; после срабатывания отключается и не повторяет запрос (Display-delay timer; it is disabled after firing so the request runs once)
+    FPendingSender: TComboBox; // Комбобокс, для пункта которого ожидается показ подсказки (Combo box whose item hint is waiting to be shown)
+    FPendingItemIndex: Integer; // Индекс ожидающего пункта в Items комбобокса (Index of the pending item in the combo box Items)
+    FPendingStaffList: string; // Список сотрудников, сохранённый до срабатывания таймера (Staff list saved until the timer fires)
+    FPendingGroupName: string; // Название группы, сохранённое для ожидающей подсказки (Group name saved for the pending hint)
+    FPendingFromDropDown: Boolean; // True, если запрос пришёл из открытого списка; затем проверяется, что список остался в том же состоянии (True when requested from the open list; the state is checked again when the timer fires)
+    // Останавливает таймер и очищает ожидающий запрос; индекс -1 отменяет любой запрос (Stops the timer and clears the pending request; index -1 cancels any request)
+    procedure CancelPendingHint(ItemIndex: Integer = -1);
+    // Обрабатывает таймер: проверяет актуальность ожидающего пункта и запускает его показ (Handles the timer, validates the pending item, and displays its hint)
+    procedure HintTimerElapsed(Sender: TObject);
+    function GetHintInterval: Cardinal;
+    procedure SetHintInterval(AValue: Cardinal);
     function GetHintBackgroundColor: TColor;
     function GetHintFontColor: TColor;
     procedure SetHintBackgroundColor(AValue: TColor);
@@ -27,12 +39,23 @@ type
     procedure WndProc(var Message: TLMessage); override;
   public
     constructor Create(AOwner: TComponent); override;
+    // Рассчитывает размеры, позицию и показывает окно с уже подготовленным текстом (Calculates the size and position, then displays the prepared hint text)
     procedure ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
+    // Сохраняет данные пункта и запускает задержку перед показом подсказки (Stores the item data and starts the delay before showing the hint)
+    procedure ScheduleStaffHint(Sender: TComboBox; const StaffList, GroupName: string; ItemIndex: Integer = -1);
+    // Немедленно проверяет и показывает подсказку для пункта; вызывается после таймера (Validates and immediately displays an item's hint; called after the timer)
     procedure UpdateStaffHint(Sender: TComboBox; const StaffList, GroupName: string; ItemIndex: Integer = -1);
+    // Отменяет ожидание, сбрасывает индекс пункта и скрывает окно (Cancels the pending request, resets the item index, and hides the window)
     procedure HideText;
+    // Обработчик событий комбобокса, который скрывает подсказку через HideText (Combo box event handler that hides the hint through HideText)
+    procedure HideStaffHint(Sender: TObject);
+    // Отменяет только ожидающий запрос с указанным индексом пункта (Cancels only the pending request for the specified item index)
+    procedure CancelPendingHintForItem(ItemIndex: Integer);
+    // Формирует заголовок и список сотрудников, перенося строки в пределах заданной ширины (Builds the heading and staff list, wrapping lines within the configured width)
     function GetFormatTextHint(const StaffList: string): string;
     property HintBackgroundColor: TColor read GetHintBackgroundColor write SetHintBackgroundColor;
     property HintFontColor: TColor read GetHintFontColor write SetHintFontColor;
+    property HintInterval: Cardinal read GetHintInterval write SetHintInterval;
     property GroupName: string read FGroupName write FGroupName;
     property MaxTextWidth: Integer read FMaxTextWidth write FMaxTextWidth;
     property HintItemIndex: Integer read FHintItemIndex;
@@ -63,15 +86,7 @@ type
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
   private
     FCbbWasDroppedDownOnMouseDown: Boolean;//был ли открыт выпадающий список при нажатии ЛКМ
-    FHintTimer: TTimer;//собственно таймер
-    FPendingHintSender: TComboBox;//комбобокс, для которого ждём
-    FPendingHintItemIndex: Integer;//индекс ожидающего пункта
-    FPendingHintFromDropDown: Boolean;//запрос пришёл от закрытого комбобокса или из выпадающего списка
-    procedure CancelHintTimer;//выключает таймер и очищает ожидающий запрос
-    procedure HideScheduledStaffHint(Sender: TObject);//отменяет запрос и прячет уже видимое окно
-    procedure HintTimerElapsed(Sender: TObject);//обработчик срабатывания таймера
-    procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);//теперь планирует показ
-    procedure ShowStaffHintNow(Sender: TComboBox; ItemIndex: Integer);//содержит прежний непосредственный показ
+    procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
     procedure RefreshHintedHintAfterWheel(Data: PtrInt);
     procedure HintedCbbMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
     procedure HintedCbbMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
@@ -106,10 +121,27 @@ constructor TStaffHintWindow.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FHintItemIndex := -1;
+  FPendingItemIndex := -1;
+  FHintTimer := TTimer.Create(Self);
+  FHintTimer.Enabled := False;
+  FHintTimer.Interval := 500;
+  FHintTimer.OnTimer := @HintTimerElapsed;
   AutoHide := False;
   ParentColor := False;
   Color := clInfoBk;
   Font.Color := clInfoText;
+end;
+
+function TStaffHintWindow.GetHintInterval: Cardinal;
+begin
+  Result := FHintTimer.Interval;
+end;
+
+procedure TStaffHintWindow.SetHintInterval(AValue: Cardinal);
+begin
+  if AValue < 1 then AValue := 1;
+
+  FHintTimer.Interval := AValue;
 end;
 
 function TStaffHintWindow.GetHintFontColor: TColor;
@@ -534,8 +566,103 @@ end;
 
 procedure TStaffHintWindow.HideText;
 begin
+  CancelPendingHint;
   FHintItemIndex := -1;
   if Visible then Hide;
+end;
+
+procedure TStaffHintWindow.HideStaffHint(Sender: TObject);
+begin
+  HideText;
+end;
+
+procedure TStaffHintWindow.CancelPendingHint(ItemIndex: Integer);
+begin
+  if (ItemIndex >= 0) and (ItemIndex <> FPendingItemIndex) then Exit;
+
+  FHintTimer.Enabled := False;
+  FPendingSender := nil;
+  FPendingItemIndex := -1;
+  FPendingStaffList := '';
+  FPendingGroupName := '';
+  FPendingFromDropDown := False;
+end;
+
+procedure TStaffHintWindow.CancelPendingHintForItem(ItemIndex: Integer);
+begin
+  CancelPendingHint(ItemIndex);
+end;
+
+procedure TStaffHintWindow.ScheduleStaffHint(Sender: TComboBox;
+  const StaffList, GroupName: string; ItemIndex: Integer);
+var
+  ResolvedItemIndex: SizeInt;
+  FromDropDown: Boolean;
+begin
+  if not Assigned(Sender) then
+  begin
+    HideText;
+    Exit;
+  end;
+
+  ResolvedItemIndex := ItemIndex;
+  if ResolvedItemIndex < 0 then
+    ResolvedItemIndex := Sender.ItemIndex;
+
+  if (ResolvedItemIndex < 0) or (ResolvedItemIndex >= Sender.Items.Count) or
+     (UTF8Trim(StaffList) = '') then
+  begin
+    HideText;
+    Exit;
+  end;
+
+  FromDropDown := Sender.DroppedDown;
+
+  if (ResolvedItemIndex = FHintItemIndex) and Visible and
+     (not FHintTimer.Enabled or
+      ((FPendingSender = Sender) and
+       (FPendingItemIndex = ResolvedItemIndex) and
+       (FPendingFromDropDown = FromDropDown))) then
+    Exit;
+
+  if FHintTimer.Enabled and (FPendingSender = Sender) and
+     (FPendingItemIndex = ResolvedItemIndex) and
+     (FPendingFromDropDown = FromDropDown) then
+    Exit;
+
+  CancelPendingHint;
+  if Visible then
+    HideText;
+
+  FPendingSender := Sender;
+  FPendingItemIndex := ResolvedItemIndex;
+  FPendingStaffList := StaffList;
+  FPendingGroupName := GroupName;
+  FPendingFromDropDown := FromDropDown;
+  FHintTimer.Enabled := True;
+end;
+
+procedure TStaffHintWindow.HintTimerElapsed(Sender: TObject);
+var
+  PendingSender: TComboBox;
+  PendingItemIndex: Integer;
+  PendingStaffList: string;
+  PendingGroupName: string;
+  PendingFromDropDown: Boolean;
+begin
+  PendingSender := FPendingSender;
+  PendingItemIndex := FPendingItemIndex;
+  PendingStaffList := FPendingStaffList;
+  PendingGroupName := FPendingGroupName;
+  PendingFromDropDown := FPendingFromDropDown;
+  CancelPendingHint;
+
+  if not Assigned(PendingSender) then Exit;
+  if PendingFromDropDown <> PendingSender.DroppedDown then Exit;
+  if (PendingItemIndex < 0) or (PendingItemIndex >= PendingSender.Items.Count) then Exit;
+  if not PendingFromDropDown and (PendingSender.ItemIndex <> PendingItemIndex) then Exit;
+
+  UpdateStaffHint(PendingSender, PendingStaffList, PendingGroupName, PendingItemIndex);
 end;
 
 procedure TStaffHintWindow.UpdateStaffHint(Sender: TComboBox;
@@ -595,13 +722,11 @@ var
   i: SizeInt = 0;
 begin
   ItemHint := TStaffHintWindow.Create(Self);
-  FHintTimer := TTimer.Create(Self);
-  FHintTimer.Enabled := False;
-  FHintTimer.Interval := 200;
-  FHintTimer.OnTimer := @HintTimerElapsed;
-  FPendingHintSender := nil;
-  FPendingHintItemIndex := -1;
-  FPendingHintFromDropDown := False;
+  //ItemHint.HintInterval := 200; {default 500 ms}
+  //ItemHint.HintFontColor := clRed;{default clInfoText}
+  //ItemHint.HintBackgroundColor := clMoneyGreen;{default clInfoBk}
+
+
   {1}
   FCbbWasDroppedDownOnMouseDown := False;
   //Log('TForm1.FormCreate: инициализация CbbWasDroppedDownOnMouseDown {1}' + LineEnding +
@@ -638,10 +763,10 @@ begin
     //Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
-    OnDropDown := @HideScheduledStaffHint;
-    OnCloseUp := @HideScheduledStaffHint;
+    OnDropDown := @ItemHint.HideStaffHint;
+    OnCloseUp := @ItemHint.HideStaffHint;
     OnMouseMove := @HintedCbbMouseMove;
-    OnMouseLeave := @HideScheduledStaffHint;
+    OnMouseLeave := @ItemHint.HideStaffHint;
     OnMouseWheel := @HintedCbbMouseWheel;
     OnDrawItem := @HintedCbbDrawItem;
     OnMouseDown := @HintedCbbMouseDown;
@@ -676,7 +801,7 @@ begin
 
   if not Assigned(Sender) then
   begin
-    HideScheduledStaffHint(nil);
+    ItemHint.HideText;
     Exit;
   end;
 
@@ -693,7 +818,7 @@ begin
 
   if cbb.DroppedDown or (cbb.ItemIndex < 0) then
   begin
-    HideScheduledStaffHint(nil);
+    ItemHint.HideText;
     Exit;
   end;
 
@@ -780,12 +905,9 @@ begin
     else if Assigned(ItemHint) then
     begin
       if (Index = ItemHint.HintItemIndex) then
-      begin
-        CancelHintTimer;
-        ItemHint.HideText;
-      end;
-      if FHintTimer.Enabled and (Index = FPendingHintItemIndex) then
-        CancelHintTimer;
+        ItemHint.HideText
+      else
+        ItemHint.CancelPendingHintForItem(Index);
     end;
   end;
 end;
@@ -935,78 +1057,14 @@ begin
   Result := Result + LineEnding;
 end;
 
-procedure TForm1.CancelHintTimer;
-begin
-  if Assigned(FHintTimer) then
-    FHintTimer.Enabled := False;
-  FPendingHintSender := nil;
-  FPendingHintItemIndex := -1;
-  FPendingHintFromDropDown := False;
-end;
-
-procedure TForm1.HideScheduledStaffHint(Sender: TObject);
-begin
-  CancelHintTimer;
-  if Assigned(ItemHint) then
-    ItemHint.HideText;
-end;
-
-procedure TForm1.HintTimerElapsed(Sender: TObject);
-var
-  PendingSender: TComboBox;
-  PendingItemIndex: Integer;
-  PendingFromDropDown: Boolean;
-begin
-  PendingSender := FPendingHintSender;
-  PendingItemIndex := FPendingHintItemIndex;
-  PendingFromDropDown := FPendingHintFromDropDown;
-  CancelHintTimer;
-
-  if not Assigned(PendingSender) then Exit;
-  if PendingFromDropDown <> PendingSender.DroppedDown then Exit;
-  if (PendingItemIndex < 0) or (PendingItemIndex >= PendingSender.Items.Count) then Exit;
-  if not PendingFromDropDown and (PendingSender.ItemIndex <> PendingItemIndex) then Exit;
-
-  ShowStaffHintNow(PendingSender, PendingItemIndex);
-end;
-
 procedure TForm1.RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer);
-begin
-  if Assigned(Sender) and (ItemIndex < 0) then ItemIndex := Sender.ItemIndex;
-
-  if not Assigned(Sender) or (ItemIndex < 0) or (ItemIndex >= Sender.Items.Count) then
-  begin
-    HideScheduledStaffHint(nil);
-    Exit;
-  end;
-
-  if Assigned(ItemHint) and ItemHint.Visible and
-     (ItemHint.HintItemIndex = ItemIndex) and
-     (not FHintTimer.Enabled or
-      ((FPendingHintSender = Sender) and (FPendingHintItemIndex = ItemIndex))) then
-    Exit;
-
-  if FHintTimer.Enabled and (FPendingHintSender = Sender) and
-     (FPendingHintItemIndex = ItemIndex) and
-     (FPendingHintFromDropDown = Sender.DroppedDown) then
-    Exit;
-
-  CancelHintTimer;
-  if Assigned(ItemHint) then
-    ItemHint.HideText;
-
-  FPendingHintSender := Sender;
-  FPendingHintItemIndex := ItemIndex;
-  FPendingHintFromDropDown := Sender.DroppedDown;
-  FHintTimer.Enabled := True;
-end;
-
-procedure TForm1.ShowStaffHintNow(Sender: TComboBox; ItemIndex: Integer);
 var
   StaffID: PtrInt;
   StaffList: string;
   GroupName: string;
 begin
+  if Assigned(Sender) and (ItemIndex < 0) then ItemIndex := Sender.ItemIndex;
+
   if not Assigned(Sender) or (ItemIndex < 0) or (ItemIndex >= Sender.Items.Count) then
   begin
     ItemHint.HideText;
@@ -1023,12 +1081,11 @@ begin
     GroupName := mds.FieldByName('group_name').AsString;
   end;
 
-  ItemHint.UpdateStaffHint(Sender, StaffList, GroupName, ItemIndex);
+  ItemHint.ScheduleStaffHint(Sender, StaffList, GroupName, ItemIndex);
 end;
 
 procedure TForm1.actFillCbbExecute(Sender: TObject);
 begin
-  CancelHintTimer;
   ItemHint.HideText;
   cbb_1.Items.Clear;
   mds.First;
@@ -1044,12 +1101,12 @@ end;
 
 procedure TForm1.actCbb_1_OpenedExecute(Sender: TObject);
 begin
-  HideScheduledStaffHint(nil);
+  ItemHint.HideText;
 end;
 
 procedure TForm1.actCbb_1_ClosedExecute(Sender: TObject);
 begin
-  HideScheduledStaffHint(nil);
+  ItemHint.HideText;
 end;
 
 procedure TForm1.FormShow(Sender: TObject);
