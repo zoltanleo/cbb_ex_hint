@@ -61,11 +61,6 @@ type
     procedure actFillCbbExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
-    procedure Cbb_1_MouseMove(Sender: TObject; Shift: TShiftState;
-      X, Y: Integer);
-    procedure Cbb_1_MouseLeave(Sender: TObject);
-    procedure Cbb_1_MouseWheel(Sender: TObject; Shift: TShiftState;
-      WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
     procedure Cbb_1_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
@@ -75,7 +70,9 @@ type
   private
     FCbb1WasDroppedDownOnMouseDown: Boolean;
     procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
-    procedure RefreshCbb1HintAfterWheel(Data: PtrInt);
+    procedure RefreshHintedHintAfterWheel(Data: PtrInt);
+    procedure HintedCbbMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+    procedure HintedCbbMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
   public
     ItemHint: TStaffHintWindow;
   end;
@@ -627,9 +624,9 @@ begin
     ShowHint := False;
     OnDropDown := @ItemHint.HideStaffHint;
     OnCloseUp := @ItemHint.HideStaffHint;
-    OnMouseMove := @Cbb_1_MouseMove;
-    OnMouseLeave := @Cbb_1_MouseLeave;
-    OnMouseWheel := @Cbb_1_MouseWheel;
+    OnMouseMove := @HintedCbbMouseMove;
+    OnMouseLeave := @ItemHint.HideStaffHint;
+    OnMouseWheel := @HintedCbbMouseWheel;
     OnDrawItem := @Cbb_1_DrawItem;
     OnMouseDown := @Cbb_1_MouseDown;
     OnMouseUp := @Cbb_1_MouseUp;
@@ -655,39 +652,51 @@ begin
   end;
 end;
 
-procedure TForm1.Cbb_1_MouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+procedure TForm1.RefreshHintedHintAfterWheel(Data: PtrInt);
+var
+  Sender: TComboBox = nil;
 begin
-  if cbb_1.DroppedDown or (cbb_1.ItemIndex < 0) then
+  Sender := TComboBox(Pointer(Data));
+
+  if not Assigned(Sender) then
+  begin
+    if Assigned(ItemHint) then
+      ItemHint.HideText;
+    Exit;
+  end;
+
+  RefreshStaffHint(Sender);
+end;
+
+procedure TForm1.HintedCbbMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+var
+  cbb: TComboBox = nil;
+begin
+  if not (Sender is TComboBox) then Exit;
+
+  cbb := TComboBox(Sender);
+
+  if cbb.DroppedDown or (cbb.ItemIndex < 0) then
   begin
     ItemHint.HideText;
     Exit;
   end;
 
-  RefreshStaffHint(TComboBox(Sender));
+  RefreshStaffHint(cbb);
 end;
 
-procedure TForm1.Cbb_1_MouseLeave(Sender: TObject);
-begin
-  ItemHint.HideText;
-end;
-
-procedure TForm1.Cbb_1_MouseWheel(Sender: TObject; Shift: TShiftState;
+procedure TForm1.HintedCbbMouseWheel(Sender: TObject; Shift: TShiftState;
   WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+var
+  cbb: TComboBox = nil;
 begin
   // Keep the combo's native wheel handling. Read ItemIndex after it completes.
   Handled := False;
-  Application.QueueAsyncCall(@RefreshCbb1HintAfterWheel, 0);
-end;
 
-procedure TForm1.RefreshCbb1HintAfterWheel(Data: PtrInt);
-begin
-  if cbb_1.ItemIndex < 0 then
-  begin
-    ItemHint.HideText;
-    Exit;
-  end;
+  if not (Sender is TComboBox) then Exit;
 
-  RefreshStaffHint(cbb_1);
+  cbb := TComboBox(Sender);
+  Application.QueueAsyncCall(@RefreshHintedHintAfterWheel, PtrInt(cbb));
 end;
 
 procedure TForm1.Cbb_1_MouseDown(Sender: TObject; Button: TMouseButton;
