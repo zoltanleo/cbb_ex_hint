@@ -816,6 +816,7 @@ begin
         {$IF DEFINED(LCLQt) or DEFINED(LCLQt5) or DEFINED(LCLQt6)}
         Style := csOwnerDrawFixed;
         {$ENDIF}
+      {$ENDIF}
       {$IFDEF DARWIN}
       Style := csOwnerDrawEditableFixed;
       {$ENDIF}
