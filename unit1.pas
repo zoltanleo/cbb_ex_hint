@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Math, MemDs, DB, Forms, Controls, Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8,
-  LazFileUtils, LazLoggerBase, LazLogger, Types, ExtCtrls;
+  LazFileUtils, LazLoggerBase, LazLogger, Types, ExtCtrls, ComCtrls, ColorBox;
 
 type
 
@@ -17,16 +17,23 @@ type
     FGroupName: string; // Название группы, которое выводится в заголовке подсказки(Group name displayed in the hint heading)
     FMaxTextWidth: Integer; // Максимальная ширина текста, используемая при переносе строк(Maximum text width used when wrapping lines)
     FHintItemIndex: Integer; // Индекс пункта, чья подсказка сейчас показана; -1 означает, что активного пункта нет(Index of the item whose hint is shown; -1 means no active item)
-    FHintTimer: TTimer; // Таймер задержки показа; после срабатывания отключается и не повторяет запрос (Display-delay timer; it is disabled after firing so the request runs once)
+    FHintTimer: TTimer; // Таймер задержки показа, используется только при IsUsed=True (Display-delay timer, used only when IsUsed=True)
+    FIsUsed: Boolean; // Использовать ли таймер задержки (Whether to use the display-delay timer)
     FPendingSender: TComboBox; // Комбобокс, для пункта которого ожидается показ подсказки (Combo box whose item hint is waiting to be shown)
     FPendingItemIndex: Integer; // Индекс ожидающего пункта в Items комбобокса (Index of the pending item in the combo box Items)
-    FPendingStaffList: string; // Список сотрудников, сохранённый до срабатывания таймера (Staff list saved until the timer fires)
+    FPendingStaffList: string; // Список сотрудников, сохранённый до показа подсказки (Staff list saved until the hint is displayed)
     FPendingGroupName: string; // Название группы, сохранённое для ожидающей подсказки (Group name saved for the pending hint)
-    FPendingFromDropDown: Boolean; // True, если запрос пришёл из открытого списка; затем проверяется, что список остался в том же состоянии (True when requested from the open list; the state is checked again when the timer fires)
-    // Останавливает таймер и очищает ожидающий запрос; индекс -1 отменяет любой запрос (Stops the timer and clears the pending request; index -1 cancels any request)
+    FPendingFromDropDown: Boolean; // True, если запрос пришёл из открытого списка; состояние проверяется перед показом (True when requested from the open list; state is checked before display)
+    FPendingRequestId: PtrInt; // Защищает от устаревших асинхронных запросов показа (Prevents stale asynchronous display requests)
+    // Останавливает таймер, инвалидирует очередь и очищает ожидающий запрос (Stops the timer, invalidates queued calls, and clears the pending request)
     procedure CancelPendingHint(ItemIndex: Integer = -1);
-    // Обрабатывает таймер: проверяет актуальность ожидающего пункта и запускает его показ (Handles the timer, validates the pending item, and displays its hint)
+    // Проверяет актуальность ожидающего пункта и показывает подсказку (Validates the pending item and displays its hint)
+    procedure ProcessPendingHint;
+    // Обрабатывает запрос, отложенный до завершения отрисовки элемента (Handles a request deferred until item drawing finishes)
+    procedure PendingHintQueued(Data: PtrInt);
+    // Обрабатывает таймер задержки показа (Handles the display-delay timer)
     procedure HintTimerElapsed(Sender: TObject);
+    procedure SetIsUsed(AValue: Boolean);
     function GetHintInterval: Cardinal;
     procedure SetHintInterval(AValue: Cardinal);
     function GetHintBackgroundColor: TColor;
@@ -40,9 +47,9 @@ type
     constructor Create(AOwner: TComponent); override;
     // Рассчитывает размеры, позицию и показывает окно с уже подготовленным текстом (Calculates the size and position, then displays the prepared hint text)
     procedure ShowText(const AText: string; const ScreenPoint: TPoint; MinWidth: Integer);
-    // Сохраняет данные пункта и запускает задержку перед показом подсказки (Stores the item data and starts the delay before showing the hint)
+    // Сохраняет данные пункта и показывает подсказку сразу или после задержки (Stores item data and displays the hint immediately or after a delay)
     procedure ScheduleStaffHint(Sender: TComboBox; const StaffList, GroupName: string; ItemIndex: Integer = -1);
-    // Немедленно проверяет и показывает подсказку для пункта; вызывается после таймера (Validates and immediately displays an item's hint; called after the timer)
+    // Немедленно проверяет и показывает подсказку для пункта (Validates and immediately displays an item's hint)
     procedure UpdateStaffHint(Sender: TComboBox; const StaffList, GroupName: string; ItemIndex: Integer = -1);
     // Отменяет ожидание, сбрасывает индекс пункта и скрывает окно (Cancels the pending request, resets the item index, and hides the window)
     procedure HideText;
@@ -55,6 +62,7 @@ type
     property HintBackgroundColor: TColor read GetHintBackgroundColor write SetHintBackgroundColor;
     property HintFontColor: TColor read GetHintFontColor write SetHintFontColor;
     property HintInterval: Cardinal read GetHintInterval write SetHintInterval;
+    property IsUsed: Boolean read FIsUsed write SetIsUsed;
     property GroupName: string read FGroupName write FGroupName;
     property MaxTextWidth: Integer read FMaxTextWidth write FMaxTextWidth;
     property HintItemIndex: Integer read FHintItemIndex;
@@ -66,19 +74,24 @@ type
     actFillCbb: TAction;
     actCbb_1_Opened: TAction;
     actCbb_1_Closed: TAction;
+    ActCheckHintOptions: TAction;
     alist: TActionList;
-    Button1: TButton;
     cbb_1: TComboBox;
-    cbb_2: TComboBox;
     cbb_3: TComboBox;
+    chbUseHintTimer: TCheckBox;
+    clbHintFontColor: TColorBox;
+    clbHintBackgroundColor: TColorBox;
+    Label1: TLabel;
+    Label2: TLabel;
+    lblTimerInterval: TLabel;
     mds: TMemDataset;
     oDlg: TOpenDialog;
+    trbTimerInterval: TTrackBar;
     procedure actCbb_1_ClosedExecute(Sender: TObject);
+    procedure ActCheckHintOptionsExecute(Sender: TObject);
     procedure actFillCbbExecute(Sender: TObject);
-    procedure Button1Click(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
-    procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
   private
     FCbbWasDroppedDownOnMouseDown: Boolean;//был ли открыт выпадающий список при нажатии ЛКМ(was the dropdown list open when LMB was pressed)
     procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
@@ -118,7 +131,9 @@ constructor TStaffHintWindow.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FHintItemIndex := -1;
+  FIsUsed := False;
   FPendingItemIndex := -1;
+  FPendingRequestId := 0;
   FHintTimer := TTimer.Create(Self);
   FHintTimer.Enabled := False;
   FHintTimer.Interval := 500;
@@ -139,6 +154,21 @@ begin
   if AValue < 1 then AValue := 1;
 
   FHintTimer.Interval := AValue;
+end;
+
+procedure TStaffHintWindow.SetIsUsed(AValue: Boolean);
+begin
+  if FIsUsed = AValue then Exit;
+
+  FIsUsed := AValue;
+
+  // Если отключили задержку во время ожидания, обработаем этот запрос сразу.
+  // If the delay is disabled while a request is pending, process it immediately.
+  if not FIsUsed and FHintTimer.Enabled then
+  begin
+    FHintTimer.Enabled := False;
+    ProcessPendingHint;
+  end;
 end;
 
 function TStaffHintWindow.GetHintFontColor: TColor;
@@ -580,6 +610,7 @@ begin
   if (ItemIndex >= 0) and (ItemIndex <> FPendingItemIndex) then Exit;
 
   FHintTimer.Enabled := False;
+  Inc(FPendingRequestId);
   FPendingSender := nil;
   FPendingItemIndex := -1;
   FPendingStaffList := '';
@@ -618,13 +649,10 @@ begin
   FromDropDown := Sender.DroppedDown;
 
   if (ResolvedItemIndex = FHintItemIndex) and Visible and
-     (not FHintTimer.Enabled or
-      ((FPendingSender = Sender) and
-       (FPendingItemIndex = ResolvedItemIndex) and
-       (FPendingFromDropDown = FromDropDown))) then
+     (FPendingSender = nil) then
     Exit;
 
-  if FHintTimer.Enabled and (FPendingSender = Sender) and
+  if (FPendingSender = Sender) and
      (FPendingItemIndex = ResolvedItemIndex) and
      (FPendingFromDropDown = FromDropDown) then
     Exit;
@@ -638,10 +666,16 @@ begin
   FPendingStaffList := StaffList;
   FPendingGroupName := GroupName;
   FPendingFromDropDown := FromDropDown;
-  FHintTimer.Enabled := True;
+
+  if FIsUsed then
+    FHintTimer.Enabled := True
+  else if FromDropDown then
+    Application.QueueAsyncCall(@PendingHintQueued, FPendingRequestId)
+  else
+    ProcessPendingHint;
 end;
 
-procedure TStaffHintWindow.HintTimerElapsed(Sender: TObject);
+procedure TStaffHintWindow.ProcessPendingHint;
 var
   PendingSender: TComboBox;
   PendingItemIndex: Integer;
@@ -662,6 +696,30 @@ begin
   if not PendingFromDropDown and (PendingSender.ItemIndex <> PendingItemIndex) then Exit;
 
   UpdateStaffHint(PendingSender, PendingStaffList, PendingGroupName, PendingItemIndex);
+end;
+
+procedure TStaffHintWindow.PendingHintQueued(Data: PtrInt);
+begin
+  if Data <> FPendingRequestId then Exit;
+  if not Assigned(FPendingSender) then Exit;
+
+  // Режим мог переключиться на задержку до обработки очереди.
+  // The mode may have changed to delayed before the queued callback runs.
+  if FIsUsed then
+  begin
+    if not FHintTimer.Enabled then
+      FHintTimer.Enabled := True;
+    Exit;
+  end;
+
+  ProcessPendingHint;
+end;
+
+procedure TStaffHintWindow.HintTimerElapsed(Sender: TObject);
+begin
+  // Если режим уже переключили, не ждём очередного события таймера.
+  // If the mode has already changed, do not wait for another timer event.
+  ProcessPendingHint;
 end;
 
 procedure TStaffHintWindow.UpdateStaffHint(Sender: TComboBox;
@@ -721,6 +779,7 @@ var
   i: SizeInt = 0;
 begin
   ItemHint := TStaffHintWindow.Create(Self);
+  ItemHint.IsUsed := True;
   //ItemHint.HintInterval := 200; {default 500 ms}
   //ItemHint.HintFontColor := clRed;{default clInfoText}
   //ItemHint.HintBackgroundColor := clMoneyGreen;{default clInfoBk}
@@ -760,21 +819,37 @@ begin
     OnMouseUp := @HintedCbbMouseUp;
   end;
 
-  with cbb_2 do
-  begin
-    Items.Clear;
-    for i := 0 to Cnt do Items.Add(Format('Cbb_2: Item #%d',[i + 1]));
-    ItemIndex := 0;
-    Style := csOwnerDrawFixed;
-    OnDrawItem := @Cbb_2_DrawItem;
-  end;
-
   with cbb_3 do
   begin
     Items.Clear;
     for i := 0 to Cnt do Items.Add(Format('Cbb_3: Item #%d',[i + 1]));
     ItemIndex := 0;
     Style := csDropDownList;
+  end;
+
+  chbUseHintTimer.OnChange:= @ActCheckHintOptionsExecute;
+
+  with trbTimerInterval do
+  begin
+    Min := 50;
+    Max := 1000;
+    Frequency := 50;
+    Position := 100;
+    LineSize := 50;
+    PageSize := 100;
+    OnChange := @ActCheckHintOptionsExecute;
+  end;
+
+  with clbHintFontColor do
+  begin
+    Selected := ItemHint.HintFontColor;
+    OnChange := @ActCheckHintOptionsExecute;
+  end;
+
+  with clbHintBackgroundColor do
+  begin
+    Selected := ItemHint.HintBackgroundColor;
+    OnChange := @ActCheckHintOptionsExecute;
   end;
 end;
 
@@ -913,43 +988,6 @@ begin
 
   if (Button = mbLeft) then
     FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown;
-end;
-
-procedure TForm1.Cbb_2_DrawItem(Control: TWinControl; Index: Integer;
-  ARect: TRect; State: TOwnerDrawState);
-var
-  C: TCanvas;
-  ItemText: string;
-  TextY: SizeInt;
-begin
-  if (Index < 0) or (Index >= cbb_2.Items.Count) then
-    Exit;
-
-  C := cbb_2.Canvas;
-  ItemText := cbb_2.Items[Index];
-  C.Font.Assign(cbb_2.Font);
-  C.Brush.Color := cbb_2.Color;
-  C.Font.Color := cbb_2.Font.Color;
-
-  //Используем цвета окна подсказки для подсвеченного пункта списка
-  //Use the tooltip window colors for the highlighted list item
-  if odSelected in State then
-  begin
-    if Assigned(ItemHint) then
-    begin
-      C.Brush.Color := ItemHint.Color;
-      C.Font.Color := ItemHint.Font.Color;
-    end
-    else
-    begin
-      C.Brush.Color := clInfoBk;
-      C.Font.Color := clInfoText;
-    end;
-  end;
-
-  C.FillRect(ARect);
-  TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - C.TextHeight(ItemText)) div 2;
-  C.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 end;
 
 function TStaffHintWindow.GetFormatTextHint(const StaffList: string): string;
@@ -1092,18 +1130,20 @@ begin
   end;
 end;
 
-procedure TForm1.Button1Click(Sender: TObject);
-begin
-  Exit;
-  if not FileExists('cbb_ex_data.dat') then
-    if mds.Active then
-      if (mds.RecordCount > 0) then
-        mds.SaveToFile('cbb_ex_data.dat') ;
-end;
-
 procedure TForm1.actCbb_1_ClosedExecute(Sender: TObject);
 begin
   ItemHint.HideText;
+end;
+
+procedure TForm1.ActCheckHintOptionsExecute(Sender: TObject);
+begin
+  ItemHint.IsUsed:= chbUseHintTimer.Checked;
+  trbTimerInterval.Enabled := chbUseHintTimer.Checked;
+  lblTimerInterval.Enabled := chbUseHintTimer.Checked;
+  ItemHint.HintInterval := trbTimerInterval.Position;
+  lblTimerInterval.Caption := Format('Timer interval: %d ms',[trbTimerInterval.Position]);
+  ItemHint.HintFontColor := clbHintFontColor.Selected;
+  ItemHint.HintBackgroundColor := clbHintBackgroundColor.Selected;
 end;
 
 procedure TForm1.FormShow(Sender: TObject);
@@ -1112,6 +1152,7 @@ const
 var
   FullFN: String = '';
 begin
+  ActCheckHintOptionsExecute(Sender);
   mds.Active:= False;
 
   if (mds.FileName = '') then
