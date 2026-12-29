@@ -5,8 +5,7 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, Math, MemDs, SQLDB, SQLDBLib, DB, SQLite3Conn, Forms,
-  Controls, Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8,
+  Classes, SysUtils, Math, MemDs, DB, Forms, Controls, Graphics, Dialogs, StdCtrls, ActnList, LCLType, LMessages, LazUTF8,
   LazFileUtils, LazLoggerBase, LazLogger, Types, ExtCtrls;
 
 type
@@ -73,14 +72,10 @@ type
     cbb_2: TComboBox;
     cbb_3: TComboBox;
     mds: TMemDataset;
-    LibLoad: TSQLDBLibraryLoader;
     oDlg: TOpenDialog;
-    SqliteConn: TSQLite3Connection;
-    qry: TSQLQuery;
-    trans: TSQLTransaction;
     procedure actCbb_1_ClosedExecute(Sender: TObject);
-    procedure actCbb_1_OpenedExecute(Sender: TObject);
     procedure actFillCbbExecute(Sender: TObject);
+    procedure Button1Click(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
@@ -729,22 +724,12 @@ begin
   //ItemHint.HintInterval := 200; {default 500 ms}
   //ItemHint.HintFontColor := clRed;{default clInfoText}
   //ItemHint.HintBackgroundColor := clMoneyGreen;{default clInfoBk}
-
+  oDlg.Filter := 'TMemDataset (*.dat)|*.dat';
 
   {1}
   FCbbWasDroppedDownOnMouseDown := False;
   //Log('TForm1.FormCreate: initialization CbbWasDroppedDownOnMouseDown {1}' + LineEnding +
   //    Format('CbbWasDroppedDownOnMouseDown = %s', [BoolToStr(CbbWasDroppedDownOnMouseDown,True)]));
-
-
-  qry.SQL.Text := 'SELECT ID, staff_name, group_name, staff_list FROM staff_group ORDER BY ID';
-
-  {$IFDEF DARWIN}
-  SqliteConn.DatabaseName:= CleanAndExpandDirectory(ExtractFilePath(Application.ExeName) + '../../../') + 'cbb_ex.db';
-  {$ELSE}
-  SqliteConn.DatabaseName:= ExtractFilePath(Application.ExeName) + 'cbb_ex.db';
-  {$ENDIF}
-
 
   with mds do
   begin
@@ -753,9 +738,8 @@ begin
     FieldDefs.Add('group_name',ftString, 200);
     FieldDefs.Add('staff_list',ftString,1000);
 
-    Active:= False;
-    CreateTable;
     Filtered:= False;
+    FileName := '';
   end;
 
   with cbb_1 do
@@ -1108,9 +1092,13 @@ begin
   end;
 end;
 
-procedure TForm1.actCbb_1_OpenedExecute(Sender: TObject);
+procedure TForm1.Button1Click(Sender: TObject);
 begin
-  ItemHint.HideText;
+  Exit;
+  if not FileExists('cbb_ex_data.dat') then
+    if mds.Active then
+      if (mds.RecordCount > 0) then
+        mds.SaveToFile('cbb_ex_data.dat') ;
 end;
 
 procedure TForm1.actCbb_1_ClosedExecute(Sender: TObject);
@@ -1120,60 +1108,32 @@ end;
 
 procedure TForm1.FormShow(Sender: TObject);
 const
-  {$IFDEF MSWINDOWS}
-    LibName = 'sqlite3.dll';
-  {$ELSE}
-    {$IFDEF LINUX}
-      SystemSQLite3DefaultSimlinkLinuxDebian_x64 = '/usr/lib/x86_64-linux-gnu/libsqlite3.so.0';{debian, ubuntu}
-      SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64 = '/usr/lib64/libsqlite3.so.0';{Fedora(?) и OpenSuse}
-      SystemSQLite3DefaultSimlinkLinuxFedora_x64 = '/lib64/libsqlite3.so.0';{Fedora}
-    {$ELSE}
-      LibName = '/usr/lib/sqlite3/libtclsqlite3.dylib';{Cocoa}
-    {$ENDIF}
-  {$ENDIF}
+  fn = 'cbb_ex_data.dat';
 var
-  LibFullName: String = '';
+  FullFN: String = '';
 begin
-  {$IFDEF MSWINDOWS}
-    if FileExists(ExtractFilePath(Application.ExeName) + LibName) then
-      LibFullName := ExtractFilePath(Application.ExeName) + LibName;
-  {$ELSE}
-    {$IFDEF LINUX}
-      if FileExists(SystemSQLite3DefaultSimlinkLinuxDebian_x64) then
-        LibFullName := SystemSQLite3DefaultSimlinkLinuxDebian_x64
-        else if FileExists(SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64) then
-          LibFullName := SystemSQLite3DefaultSimlinkLinuxOpenSuse_x64
-          else if FileExists(SystemSQLite3DefaultSimlinkLinuxFedora_x64) then
-            LibFullName := SystemSQLite3DefaultSimlinkLinuxFedora_x64;
+  mds.Active:= False;
+
+  if (mds.FileName = '') then
+  begin
+    {$IFDEF DARWIN}
+    FullFN:= CleanAndExpandDirectory(ExtractFilePath(Application.ExeName) + '../../../') + fn;
     {$ELSE}
-      if FileExists(LibName) then
-        LibFullName:= LibName;
+    FullFN:= ExtractFilePath(Application.ExeName) + fn;
     {$ENDIF}
-  {$ENDIF}
 
-  if ((LibFullName = '') and oDlg.Execute)
-    then LibLoad.LibraryName := oDlg.FileName
-    else LibLoad.LibraryName := LibFullName;
+    if not FileExistsUTF8(FullFN) then
+    begin
+      if oDlg.Execute then mds.FileName := oDlg.FileName
+      else Exit;
+    end else mds.FileName := FullFN;
+  end;
 
-  LibLoad.Enabled := True;
-  SqliteConn.Connected := True;
-  trans.Active := True;
-  qry.Active:= True;
-  qry.First;
+  mds.CreateTable;
   mds.Active:= True;
 
-  while not qry.EOF do
-  begin
-    mds.AppendRecord([
-      qry.Fields[0].AsInteger,
-      qry.Fields[1].AsString,
-      qry.Fields[2].AsString,
-      qry.Fields[3].AsString
-                    ]);
-    qry.Next;
-  end;
   actFillCbbExecute(Sender);
-  cbb_1.ItemIndex := 1;
+  cbb_1.ItemIndex := 0;
 end;
 
   //Раскомментировать этот кусок кода, чтобы писать в лог-файл
