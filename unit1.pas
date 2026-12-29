@@ -810,8 +810,12 @@ begin
     Style := csOwnerDrawFixed;
     {$ELSE}
       {$IFDEF LINUX}
-      Style := csOwnerDrawEditableFixed;
-      {$ENDIF}
+        {$IF DEFINED(LCLGtk2) or DEFINED(LCLGtk3) or DEFINED(LCLGtk4)}
+        Style := csOwnerDrawEditableFixed;
+        {$ENDIF}
+        {$IF DEFINED(LCLQt) or DEFINED(LCLQt5) or DEFINED(LCLQt6)}
+        Style := csOwnerDrawFixed;
+        {$ENDIF}
       {$IFDEF DARWIN}
       Style := csOwnerDrawEditableFixed;
       {$ENDIF}
