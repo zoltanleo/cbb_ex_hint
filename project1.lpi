@@ -44,12 +44,17 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="unit1.pas"/>
+        <Filename Value="cbbexhintwindow.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="Form1"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <UnitName Value="Unit1"/>
+        <UnitName Value="CbbExHintWindow"/>
+      </Unit>
+      <Unit>
+        <Filename Value="cbbhintwindow.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="CbbHintWindow"/>
       </Unit>
     </Units>
   </ProjectOptions>
