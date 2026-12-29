@@ -805,7 +805,6 @@ begin
     Items.Clear;
     // GTK позиционирует список не ниже поля для editable combo (GTK does not position the list below the field for an editable combo)
     // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод(Owner-draw preserves the custom drawing; ReadOnly forbids input)
-    //Style := csOwnerDrawEditableFixed;
     {$IFDEF MSWINDOWS}
     Style := csOwnerDrawFixed;
     {$ELSE}
@@ -817,8 +816,9 @@ begin
         Style := csOwnerDrawFixed;
         {$ENDIF}
       {$ENDIF}
+
       {$IFDEF DARWIN}
-      Style := csOwnerDrawEditableFixed;
+      Style := csOwnerDrawFixed;
       {$ENDIF}
     {$ENDIF}
 

@@ -6,6 +6,6 @@
 ![](pict/StaffHintWindow_01.gif)
 
 Fix TODO
-[ ] qt6/wayland: text using the formatted font [fsBold, fsItalic] appears blurry in a THintWindow descendant
+[ ] qt6/wayland: text using the formatted font [fsBold, fsUnderline] appears blurry in a THintWindow descendant
 [ ] GTK3/Wayland: the hint display event doesn’t fire for items in a drop-down list
 
