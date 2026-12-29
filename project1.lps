@@ -7,7 +7,7 @@
     <Units>
       <Unit>
         <Filename Value="project1.lpr"/>
-        <UsageCount Value="72"/>
+        <UsageCount Value="73"/>
         <EditorIndex Value="-1"/>
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
@@ -17,15 +17,15 @@
         <Filename Value="unit1.pas"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
-        <UsageCount Value="72"/>
+        <UsageCount Value="73"/>
         <IsVisibleTab Value="True"/>
         <TopLine Value="795"/>
-        <CursorPos X="30" Y="809"/>
+        <CursorPos X="7" Y="817"/>
         <Bookmarks Count="4">
-          <Item0 Y="1009" Left="1" Top="972" ID="2"/>
+          <Item0 Y="1019" Left="1" Top="982" ID="2"/>
           <Item1 X="26" Y="685" Left="1" Top="670" ID="3"/>
           <Item2 X="6" Y="707" Left="1" Top="698" ID="4"/>
-          <Item3 X="13" Y="812" Left="1" Top="802" ID="1"/>
+          <Item3 X="13" Y="822" Left="1" Top="802" ID="1"/>
         </Bookmarks>
       </Unit>
       <Unit>
