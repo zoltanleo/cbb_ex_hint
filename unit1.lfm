@@ -1,16 +1,32 @@
 object Form1: TForm1
   Left = 573
-  Height = 414
+  Height = 343
   Top = 250
   Width = 425
   Caption = 'Form1'
-  ClientHeight = 414
+  ClientHeight = 343
   ClientWidth = 425
   DesignTimePPI = 120
   LCLVersion = '5.99.0.0'
   OnCreate = FormCreate
   OnShow = FormShow
   object cbb_1: TComboBox
+    AnchorSideLeft.Control = Owner
+    AnchorSideTop.Control = cbb_3
+    AnchorSideTop.Side = asrBottom
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Left = 10
+    Height = 28
+    Top = 48
+    Width = 405
+    Anchors = [akTop, akLeft, akRight]
+    BorderSpacing.Around = 10
+    ItemHeight = 20
+    TabOrder = 0
+    Text = 'cbb_1'
+  end
+  object cbb_3: TComboBox
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = Owner
     AnchorSideRight.Control = Owner
@@ -22,28 +38,12 @@ object Form1: TForm1
     Anchors = [akTop, akLeft, akRight]
     BorderSpacing.Around = 10
     ItemHeight = 20
-    TabOrder = 0
-    Text = 'cbb_1'
-  end
-  object cbb_3: TComboBox
-    AnchorSideLeft.Control = Owner
-    AnchorSideTop.Control = cbb_1
-    AnchorSideTop.Side = asrBottom
-    AnchorSideRight.Control = Owner
-    AnchorSideRight.Side = asrBottom
-    Left = 10
-    Height = 28
-    Top = 48
-    Width = 405
-    Anchors = [akTop, akLeft, akRight]
-    BorderSpacing.Around = 10
-    ItemHeight = 20
     TabOrder = 1
     Text = 'cbb_3'
   end
   object chbUseHintTimer: TCheckBox
     AnchorSideLeft.Control = Owner
-    AnchorSideTop.Control = cbb_3
+    AnchorSideTop.Control = cbb_1
     AnchorSideTop.Side = asrBottom
     Left = 10
     Height = 24

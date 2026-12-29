@@ -101,6 +101,8 @@ type
     procedure HintedCbbMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure HintedCbbDrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure HintedCbbMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+    procedure HintedCbbChange(Sender: TObject);
+    procedure Cbb3UpdateHint(Sender: TObject);
   public
     ItemHint: TStaffHintWindow;
     //был ли открыт выпадающий список при нажатии ЛКМ(was the dropdown list open when LMB was pressed)
@@ -779,10 +781,7 @@ var
   i: SizeInt = 0;
 begin
   ItemHint := TStaffHintWindow.Create(Self);
-  ItemHint.IsUsed := True;
-  //ItemHint.HintInterval := 200; {default 500 ms}
-  //ItemHint.HintFontColor := clRed;{default clInfoText}
-  //ItemHint.HintBackgroundColor := clMoneyGreen;{default clInfoBk}
+
   oDlg.Filter := 'TMemDataset (*.dat)|*.dat';
 
   {1}
@@ -806,9 +805,11 @@ begin
     Items.Clear;
     // GTK позиционирует список не ниже поля для editable combo (GTK does not position the list below the field for an editable combo)
     // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод(Owner-draw preserves the custom drawing; ReadOnly forbids input)
-    Style := csOwnerDrawEditableFixed;
+    //Style := csOwnerDrawEditableFixed;
+    Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
+    AutoSelect := False;
     OnDropDown := @ItemHint.HideStaffHint;
     OnCloseUp := @ItemHint.HideStaffHint;
     OnMouseMove := @HintedCbbMouseMove;
@@ -817,6 +818,7 @@ begin
     OnDrawItem := @HintedCbbDrawItem;
     OnMouseDown := @HintedCbbMouseDown;
     OnMouseUp := @HintedCbbMouseUp;
+    //OnChange := @HintedCbbChange;
   end;
 
   with cbb_3 do
@@ -825,6 +827,10 @@ begin
     for i := 0 to Cnt do Items.Add(Format('Cbb_3: Item #%d',[i + 1]));
     ItemIndex := 0;
     Style := csDropDownList;
+    ShowHint := True;
+    OnMouseEnter := @Cbb3UpdateHint;
+    OnSelect := @Cbb3UpdateHint;
+    //Cbb3UpdateHint(cbb_3);
   end;
 
   chbUseHintTimer.OnChange:= @ActCheckHintOptionsExecute;
@@ -988,6 +994,35 @@ begin
 
   if (Button = mbLeft) then
     FCbbWasDroppedDownOnMouseDown := cbb.DroppedDown;
+end;
+
+procedure TForm1.HintedCbbChange(Sender: TObject);
+var
+  Cbb: TComboBox;
+begin
+  if not (Sender is TComboBox) then Exit;
+
+  Cbb := TComboBox(Sender);
+
+  //В открытом списке подсказкой управляет отрисовка выделенной строки. Обновляем её здесь только при смене выбранного пункта в закрытом списке
+  //In the open list, the tooltip is handled by rendering the highlighted row. We update it here only when the selected item changes in the closed list.
+  if Cbb.DroppedDown or not Cbb.Focused then Exit;
+
+  RefreshStaffHint(Cbb);
+end;
+
+procedure TForm1.Cbb3UpdateHint(Sender: TObject);
+var
+  Combo: TComboBox;
+begin
+  if not (Sender is TComboBox) then Exit;
+
+  Combo := TComboBox(Sender);
+
+  if (Combo.ItemIndex >= 0) and (Combo.ItemIndex < Combo.Items.Count) then
+    Combo.Hint := Combo.Items[Combo.ItemIndex]
+  else
+    Combo.Hint := '';
 end;
 
 function TStaffHintWindow.GetFormatTextHint(const StaffList: string): string;
@@ -1175,6 +1210,7 @@ begin
 
   actFillCbbExecute(Sender);
   cbb_1.ItemIndex := 0;
+  Cbb3UpdateHint(cbb_3);
 end;
 
   //Раскомментировать этот кусок кода, чтобы писать в лог-файл

@@ -1,4 +1,7 @@
 # cbb_ex_hint
 
-![](pict/StaffHintWindow.gif)
+
+![](pict/StaffHintWindow_02.gif)
+
+![](pict/StaffHintWindow_01.gif)
 
