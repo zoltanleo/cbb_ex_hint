@@ -85,7 +85,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure Cbb_2_DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
   private
-    FCbbWasDroppedDownOnMouseDown: Boolean;//был ли открыт выпадающий список при нажатии ЛКМ
+    FCbbWasDroppedDownOnMouseDown: Boolean;//был ли открыт выпадающий список при нажатии ЛКМ(was the dropdown list open when LMB was pressed)
     procedure RefreshStaffHint(Sender: TComboBox; ItemIndex: Integer = -1);
     procedure RefreshHintedHintAfterWheel(Data: PtrInt);
     procedure HintedCbbMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
@@ -95,6 +95,7 @@ type
     procedure HintedCbbMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
   public
     ItemHint: TStaffHintWindow;
+    //был ли открыт выпадающий список при нажатии ЛКМ(was the dropdown list open when LMB was pressed)
     property CbbWasDroppedDownOnMouseDown: Boolean read FCbbWasDroppedDownOnMouseDown;
   end;
 
@@ -107,6 +108,7 @@ implementation
 {$R *.lfm}
 
 // запись в лог с временной меткой
+// write to the log with a timestamp
 procedure Log(aCustomMsg: String = 'not specified');
 begin
   DebugLn('========' +
@@ -330,7 +332,9 @@ begin
     for i := 0 to Pred(Lines.Count) do
       MaxLineWidth := Max(MaxLineWidth, MeasureLineWidth(Lines[i]));
 
-    // Text is drawn four pixels from each side of the hint window.
+    //Текст рисуется с отступом в четыре пикселя от каждой стороны окна подсказки
+    //Text is drawn four pixels from each side of the hint window
+
     HintWidth := Max(MinWidth, MaxLineWidth + 8);
     LineCount := 1;
 
@@ -460,7 +464,8 @@ begin
     Exit;
   end;
 
-  // Keep the standard hint background and border, then replace its plain text.
+  // Сохраняем стандартный фон и рамку подсказки, затем заменяем её обычный текст
+  // Keep the standard hint background and border, then replace its plain text
   inherited Paint;
 
   ContentRect := ClientRect;
@@ -469,8 +474,8 @@ begin
   Canvas.FillRect(ContentRect);
   Canvas.Brush.Style := bsClear;
 
-  // The full client area uses the hint color; draw a uniform edge over the
-  // raised-edge highlight that can otherwise remain white on some themes.
+  // Вся клиентская область использует цвет подсказки; рисуем ровную границу поверх подсветки выпуклого края, которая иначе может оставаться белой в некоторых темах.
+  // The full client area uses the hint color; draw a uniform edge over the raised-edge highlight that can otherwise remain white on some themes.
   Canvas.Pen.Color := clGray;
   Canvas.Pen.Width := 1;
   Canvas.Rectangle(ContentRect);
@@ -495,7 +500,7 @@ begin
     LineHeight := 1;
 
   I := 1;
-  while I <= Length(TextValue) do
+  while (I <= Length(TextValue)) do
   begin
     if TextValue[I] = #13 then
     begin
@@ -513,16 +518,15 @@ begin
     if TextValue[I] = '<' then
     begin
       TagEnd := I + 1;
-      while TagEnd <= Length(TextValue) do
+      while (TagEnd <= Length(TextValue)) do
       begin
-        if (TextValue[TagEnd] = '>') or (TextValue[TagEnd] = #10) then
-          Break;
+        if ((TextValue[TagEnd] = '>') or (TextValue[TagEnd] = #10)) then Break;
         Inc(TagEnd);
       end;
 
-      if TagEnd <= Length(TextValue) then
+      if (TagEnd <= Length(TextValue)) then
       begin
-        if TextValue[TagEnd] = '>' then
+        if (TextValue[TagEnd] = '>') then
         begin
           TagText := Copy(TextValue, I, TagEnd - I + 1);
 
@@ -729,7 +733,7 @@ begin
 
   {1}
   FCbbWasDroppedDownOnMouseDown := False;
-  //Log('TForm1.FormCreate: инициализация CbbWasDroppedDownOnMouseDown {1}' + LineEnding +
+  //Log('TForm1.FormCreate: initialization CbbWasDroppedDownOnMouseDown {1}' + LineEnding +
   //    Format('CbbWasDroppedDownOnMouseDown = %s', [BoolToStr(CbbWasDroppedDownOnMouseDown,True)]));
 
 
@@ -757,10 +761,9 @@ begin
   with cbb_1 do
   begin
     Items.Clear;
-    // GTK позиционирует список не ниже поля для editable combo.
-    // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод.
+    // GTK позиционирует список не ниже поля для editable combo (GTK does not position the list below the field for an editable combo)
+    // Owner-draw сохраняет пользовательскую отрисовку, ReadOnly запрещает ввод(Owner-draw preserves the custom drawing; ReadOnly forbids input)
     Style := csOwnerDrawEditableFixed;
-    //Style := csOwnerDrawFixed;
     ReadOnly := True;
     ShowHint := False;
     OnDropDown := @ItemHint.HideStaffHint;
@@ -778,8 +781,6 @@ begin
     Items.Clear;
     for i := 0 to Cnt do Items.Add(Format('Cbb_2: Item #%d',[i + 1]));
     ItemIndex := 0;
-    // Как csDropDownList, но оставляем пользовательскую отрисовку пунктов.
-    // GTK открывает такой список по щелчку в любой области комбобокса.
     Style := csOwnerDrawFixed;
     OnDrawItem := @Cbb_2_DrawItem;
   end;
@@ -830,7 +831,8 @@ procedure TForm1.HintedCbbMouseWheel(Sender: TObject; Shift: TShiftState;
 var
   cbb: TComboBox = nil;
 begin
-  // Keep the combo's native wheel handling. Read ItemIndex after it completes.
+  //Сохраняем штатную обработку колёсика мыши в комбобоксе. ItemIndex читаем после её завершения
+  //Keep the combo's native wheel handling. Read ItemIndex after it completes
   Handled := False;
 
   if not (Sender is TComboBox) then Exit;
@@ -873,15 +875,18 @@ begin
   ItemText := Cbb.Items[Index];
   Canv.Font.Assign(Cbb.Font);
 
-  // Отделяем строку выпадающего списка от поля выбранного значения.
+  //Отделяем строку выпадающего списка от поля выбранного значения
+  //Separate the dropdown list row from the selected value field
   IsDropListItem := Cbb.DroppedDown and not (odComboBoxEdit in State);
   IsHighlighted := IsDropListItem and (odSelected in State);
 
-  // Свернутый ComboBox и обычные строки получают обычные цвета.
+  //Свернутый ComboBox и обычные строки получают обычные цвета
+  //The collapsed ComboBox and regular rows use standard colors
   Canv.Brush.Color := Cbb.Color;
   Canv.Font.Color := Cbb.Font.Color;
 
-  // В раскрытом списке выделяем текущую подсвеченную строку.
+  //В раскрытом списке выделяем текущую подсвеченную строку
+  //When the list is expanded, highlight the current row
   if IsHighlighted then
   begin
     Canv.Brush.Color := clHighlight;
@@ -892,12 +897,14 @@ begin
   TextY := ARect.Top + ((ARect.Bottom - ARect.Top) - Canv.TextHeight(ItemText)) div 2;
   Canv.TextRect(ARect, ARect.Left + 2, TextY, ItemText);
 
-  // Показываем подсказку для подсвеченной строки выпадающего списка.
+  //Показываем подсказку для подсвеченной строки выпадающего списка
+  //Show a tooltip for the highlighted dropdown list row
   if IsDropListItem then
   begin
     if IsHighlighted then
     begin
-      // Не перечитываем данные при повторной отрисовке той же строки.
+      //Не перечитываем данные при повторной отрисовке той же строки
+      //Don't reread data when repainting the same row
       if Assigned(ItemHint) then
         if (not ItemHint.Visible or (ItemHint.HintItemIndex <> Index)) then
           RefreshStaffHint(Cbb, Index);
@@ -940,7 +947,8 @@ begin
   C.Brush.Color := cbb_2.Color;
   C.Font.Color := cbb_2.Font.Color;
 
-  // Используем цвета окна подсказки для подсвеченного пункта списка.
+  //Используем цвета окна подсказки для подсвеченного пункта списка
+  //Use the tooltip window colors for the highlighted list item
   if odSelected in State then
   begin
     if Assigned(ItemHint) then
@@ -1003,7 +1011,8 @@ var
       end;
       if (FitCount = 0) then FitCount := 1;
 
-      // When possible, wrap at a space so words stay intact.
+      //По возможности переносим строку по пробелу, чтобы слова не разрывались
+      //When possible, wrap at a space so words stay intact
       if (FitCount < CharCount) then
       begin
         BreakAt := 0;
@@ -1052,8 +1061,8 @@ begin
     LineStart := DelimiterPos + 1;
   end;
 
-  // Every content line already ends in a line break; add one more for two
-  // empty lines after the final entry.
+  //Каждая строка содержимого уже заканчивается символом перевода строки; добавим ещё один LineEnding, чтобы после последней записи было две пустые строки
+  //Every content line already ends in a line break; add one more for two empty lines after the final entry.
   Result := Result + LineEnding;
 end;
 
@@ -1167,18 +1176,23 @@ begin
   cbb_1.ItemIndex := 1;
 end;
 
-  //initialization
-  //  {$IFDEF DARWIN}
-  //    LogDir:= GetUserDir + 'Library/Logs/';
-  //    if ForceDirectoriesUTF8(LogDir) then
-  //      DebugLogger.LogName := LogDir + ExtractFileNameOnly(Application.ExeName) + '.log';
-  //  {$ELSE}
-  //    DebugLogger.LogName := ExtractFileNameOnly(Application.ExeName) + '.log';
-  //  {$ENDIF}
-  //
-  //  if (DebugLogger.LogName <> '') then
-  //  begin
-  //    if FileExistsUTF8(DebugLogger.LogName) and not DeleteFileUTF8(DebugLogger.LogName) then
-  //      raise Exception.CreateFmt('Не удалось удалить старый лог: %s', [DebugLogger.LogName]);
-  //  end;
+  //Раскомментировать этот кусок кода, чтобы писать в лог-файл
+  //Uncomment this code block to write to the log file
+{
+  initialization
+    {$IFDEF DARWIN}
+      LogDir:= GetUserDir + 'Library/Logs/';
+      if ForceDirectoriesUTF8(LogDir) then
+        DebugLogger.LogName := LogDir + ExtractFileNameOnly(Application.ExeName) + '.log';
+    {$ELSE}
+      DebugLogger.LogName := ExtractFileNameOnly(Application.ExeName) + '.log';
+    {$ENDIF}
+
+    if (DebugLogger.LogName <> '') then
+    begin
+      if FileExistsUTF8(DebugLogger.LogName) and not DeleteFileUTF8(DebugLogger.LogName) then
+        raise Exception.CreateFmt('Could not delete the old log: %s', [DebugLogger.LogName]);
+    end;
+}
+
 end.
