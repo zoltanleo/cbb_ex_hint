@@ -40,7 +40,7 @@
     </RequiredPackages>
     <Units>
       <Unit>
-        <Filename Value="cbbexdemo.lpr"/>
+        <Filename Value="cbbexdemoapp.lpr"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
@@ -62,7 +62,7 @@
     <Version Value="11"/>
     <PathDelim Value="\"/>
     <Target>
-      <Filename Value="CbbExDemo"/>
+      <Filename Value="cbbexdemo"/>
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
