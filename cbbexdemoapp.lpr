@@ -13,7 +13,7 @@ uses
   Forms, memdslaz, CbbExDemo
   { you can add units after this };
 
-{$R cbbexdemo.res}
+{$R *.res}
 
 begin
   RequireDerivedFormResource := True;
